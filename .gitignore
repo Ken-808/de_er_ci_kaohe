@@ -1,0 +1,25 @@
+# ===== 编译产物 =====
+**/build/
+**/cmake-build-*/
+*.elf
+*.map
+*.hex
+*.bin
+*.o
+*.obj
+*.su
+*.a
+*.d
+
+# ===== IDE =====
+**/.idea/
+**/.vscode/
+*.iml
+
+# ===== CubeMX =====
+**/.mxproject
+
+# ===== 系统 =====
+Thumbs.db
+desktop.ini
+.DS_Store
