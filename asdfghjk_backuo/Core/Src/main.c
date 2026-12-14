@@ -27,7 +27,7 @@
 #include "tim.h"
 #include "usart.h"
 #include "gpio.h"
-
+#include "bmi_shuzishuzi.h"
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 
@@ -60,6 +60,8 @@ void PeriphCommonClock_Config(void);
 static void MPU_Config(void);
 void MX_FREERTOS_Init(void);
 /* USER CODE BEGIN PFP */
+
+
 
 /* USER CODE END PFP */
 

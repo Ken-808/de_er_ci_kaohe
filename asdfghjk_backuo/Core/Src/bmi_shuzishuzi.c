@@ -12,9 +12,9 @@
    0 = 裸机环境    ：延时用 HAL_Delay，自旋等待
    ⚠️ 选 1 时，bmi088_init() 只能在【任务里】调用，
       不能在 osKernelStart() 之前调（那时 osDelay 不可用）。                */
-#define IMU_USE_RTOS    1
+#define CHANGE_HUANJING_MODE    1
 
-#if IMU_USE_RTOS
+#if CHANGE_HUANJING_MODE
 #include "cmsis_os2.h"              /* 只有 RTOS 环境才需要这个头文件 */
 #endif
 
@@ -41,22 +41,19 @@
 #define IMU_SPI_TIMEOUT         10          /* SPI 超时 ms */
 
 /* ==================== 延时：按宏选实现（编译期裁剪，零运行时开销） ==================== */
-static void imu_delay(uint32_t ms)
+static void imu_delay(int delay)
 {
-#if IMU_USE_RTOS
-    osDelay(ms);                    /* RTOS：让出 CPU，别的任务能跑 */
-#else
-    HAL_Delay(ms);                  /* 裸机：自旋等待 */
-#endif
+    if (CHANGE_HUANJING_MODE)osDelay(delay);
+    else HAL_Delay(delay);
 }
 
 /* ==================== 底层：读一个寄存器 ==================== */
-static uint8_t readreg(GPIO_TypeDef *csport, uint16_t cspin, uint8_t reg)
+static uint8_t readreg(GPIO_TypeDef *csport, uint16_t cspin, uint8_t reg)//GPIOC,GPIO_PIN_O/3,reg用宏
 {
     uint8_t tx[2];
     uint8_t rx[2];
 
-    tx[0] = reg | 0x80;                                     /* 读命令：地址最高位置 1 */
+    tx[0] = reg | 0x80;                                     /* 读命令：地址最高位置 1 10000000*/
     tx[1] = 0x00;                                           /* 占位字节，产生第 2 个 8 位时钟 */
 
     HAL_GPIO_WritePin(csport, cspin, GPIO_PIN_RESET);       /* 拉低片选，选中芯片 */
@@ -67,7 +64,7 @@ static uint8_t readreg(GPIO_TypeDef *csport, uint16_t cspin, uint8_t reg)
 }
 
 /* ==================== 底层：写一个寄存器 ==================== */
-static void writereg(GPIO_TypeDef *csport, uint16_t cspin, uint8_t reg, uint8_t val)
+static void writereg(GPIO_TypeDef *csport, uint16_t cspin, uint8_t reg, uint8_t val)//GPIOC,GPIO_PIN_O/3,reg用宏
 {
     uint8_t tx[2];
 
@@ -115,15 +112,15 @@ _088_t bmi088_read_ID(uint8_t *acc_id, uint8_t *gyro_id)
 _088_t bmi088_init(void)
 {
     uint8_t acc_id, gyro_id;
-
-    /* ---------- ① 先自检，ID 不对就不往下配了 ---------- */
+    //自检
     _088_t ret = bmi088_read_ID(&acc_id, &gyro_id);
     if (ret != _088_ok) return ret;
 
     /* ---------- ② 加速度计软复位（CS0 = PC0） ---------- */
     writereg(GPIOC, GPIO_PIN_0, REG_ACCEL_SOFTRESET, SOFTRESET_CMD);
     imu_delay(80);                                            /* 加速度计复位要 80ms（比陀螺久） */
-    (void)readreg(GPIOC, GPIO_PIN_0, REG_CHIPID);           /* 空读一次，把接口切到 SPI 模式 */
+    uint8_t spishifofuweihao=readreg(GPIOC, GPIO_PIN_0, REG_CHIPID);
+    if (spishifofuweihao!=ID_ACCEL)  return ID_error;
 
     /* ---------- ③ 陀螺仪软复位（CS1 = PC3） ---------- */
     writereg(GPIOC, GPIO_PIN_3, REG_GYRO_SOFTRESET, SOFTRESET_CMD);

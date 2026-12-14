@@ -11,7 +11,7 @@
 #include <stdint.h>
 
 #define UART1_RX_SIZE   128
-#define UART1_TX_SIZE   128
+#define UART1_TX_SIZE   48
 #define SPI6_TX_SIZE    9
 
 

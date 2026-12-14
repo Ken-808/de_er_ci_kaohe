@@ -52,6 +52,7 @@
 
 /* Private variables ---------------------------------------------------------*/
 /* USER CODE BEGIN Variables */
+//这个文件是ai从它上下文打复刻的,所以可能是最好的部分了
 TaskHandle_t htaskusart1_rx = NULL;
 TaskHandle_t h_taskcan_tx = NULL;
 TaskHandle_t h_taskcan_rx = NULL;
@@ -59,6 +60,10 @@ TaskHandle_t h_taskspi6 = NULL;
 TaskHandle_t h_taskspi2 = NULL;
 TaskHandle_t h_usart1_tx = NULL;
 QueueHandle_t usart_tx_t_queue = NULL;
+
+/* 每轮打印的"放行标志"：0 = 可以发（真），1 = 本轮已发（假）—— 取值约定和 _088_ok 一致 */
+static volatile uint8_t AGL_flag = 0;
+static volatile uint8_t ACC_flag = 0;
 /* USER CODE END Variables */
 /* Definitions for defaultTask */
 osThreadId_t defaultTaskHandle;
@@ -194,8 +199,32 @@ static  void vtaskusart1_rx_task(void *argument)
   static  void v_taskspi2(void *argument)
   {
     (void)argument;
+    _088_x_y_z_number_t _088AGLnumber;          /* 角速度专用 */
+    _088_x_y_z_number_t _088ACCnumber;          /* 加速度专用 */
+
     for (;;)
     {
+      usart_tx_t msg;
+
+      /* 读数：每次都读，不受 flag 影响 */
+      if (bmi088_read_anglespeed(&_088AGLnumber) == _088_ok)
+      {
+        if (AGL_flag == 0)
+        {
+          msg.len=snprintf((char*)msg.data,UART1_TX_SIZE,"AGL.x=%.2lf,y=%.2lf,z=%.2lf\n ",_088AGLnumber.x,_088AGLnumber.y,_088AGLnumber.z);
+          if (xQueueSend(usart_tx_t_queue,&msg,0) == pdPASS) AGL_flag = 1;
+        }
+      }
+
+      if (bmi088_read_acceleration(&_088ACCnumber) == _088_ok)
+      {
+        if (ACC_flag == 0)
+        {
+          msg.len=snprintf((char*)msg.data,UART1_TX_SIZE,"ACC.x=%.2lf,y=%.2lf,z=%.2lf\n ",_088ACCnumber.x,_088ACCnumber.y,_088ACCnumber.z);
+          if (xQueueSend(usart_tx_t_queue,&msg,0) == pdPASS) ACC_flag = 1;
+        }
+      }
+
       osDelay(1);
     }
   }
@@ -220,15 +249,25 @@ static  void vtaskusart1_rx_task(void *argument)
   static  void v_usart1_tx_task(void *argument)
   {
     (void)argument;
+    TickType_t last_reset = xTaskGetTickCount();       /* 上一轮放行的时刻 */
 
     for (;;)
-    {usart_tx_t msg;
-      msg.len=snprintf(msg.data,UART1_TX_SIZE,"aaaaaaaa");
-      xQueueSend(usart_tx_t_queue,&msg,0);
+    {
+
       if (writingdma(usart_tx_t_queue, uart1_tx_buf) != pdPASS)//根据需要改宏定义长度或者直接<<>>
       {
+        
+        if (uxQueueMessagesWaiting(usart_tx_t_queue) == 0 &&
+            huart1.gState == HAL_UART_STATE_READY &&
+            (xTaskGetTickCount() - last_reset) >= pdMS_TO_TICKS(20))
+        {
+          AGL_flag = 0;          /* 0 = 可以发（真） */
+          ACC_flag = 0;
+          last_reset = xTaskGetTickCount();
+        }
         osDelay(1);          /* 队列空 或 上一次 DMA 还没发完 → 让出 CPU 1ms */
-      }  osDelay(1);
+      } else HAL_GPIO_TogglePin(GPIOA, GPIO_PIN_0);
+      osDelay(1);
     }
   }
   /////////////////////////////////////////////////////////////////////////////////

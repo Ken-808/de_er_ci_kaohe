@@ -11,7 +11,7 @@
 
 typedef struct
 {
-    uint8_t  data[32];          /* 数据内容，最多 32 字节 */
+    uint8_t  data[48];          /* 数据内容，最多 48 字节 */
     uint16_t len;               /* 实际长度（sprintf 的返回值） */
 } usart_tx_t;
 
