@@ -7,12 +7,7 @@
 
 #include <string.h>
 
-/* ==================== 环境选择（编译期） ==================== */
-/* 1 = FreeRTOS 环境：延时用 osDelay，会主动让出 CPU
-   0 = 裸机环境    ：延时用 HAL_Delay，自旋等待
-   ⚠️ 选 1 时，bmi088_init() 只能在【任务里】调用，
-      不能在 osKernelStart() 之前调（那时 osDelay 不可用）。                */
-#define CHANGE_HUANJING_MODE    1
+#include "config.h"                 /* CHANGE_HUANJING_MODE 等可调参数 */
 
 #if CHANGE_HUANJING_MODE
 #include "cmsis_os2.h"              /* 只有 RTOS 环境才需要这个头文件 */

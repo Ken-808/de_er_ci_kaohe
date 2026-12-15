@@ -33,6 +33,7 @@
 #include "queue.h"
 #include "usart1_data_writing.h"
 #include "bmi_shuzishuzi.h"
+#include "can_tx_rx.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -95,7 +96,7 @@ void MX_FREERTOS_Init(void); /* (MISRA C 2004 rule 8.1) */
   */
 void MX_FREERTOS_Init(void) {
   /* USER CODE BEGIN Init */
-  usart_tx_t_queue = xQueueCreate(8, sizeof(usart_tx_t));   /* 串口发送队列，深度 8 */
+  usart_tx_t_queue = xQueueCreate(UART1_TX_QUEUE_DEPTH, sizeof(usart_tx_t));   /* 串口发送队列（深度见 config.h） */
   if (usart_tx_t_queue == NULL) { for (;;) { } }            /* 创建失败就死机，方便调试 */
   /* USER CODE END Init */
 
@@ -181,6 +182,14 @@ static  void vtaskusart1_rx_task(void *argument)
   static  void v_taskcan_rx(void *argument)
   {
     (void)argument;
+
+
+
+
+
+
+
+
     for (;;)
     {
       osDelay(1);
@@ -190,8 +199,17 @@ static  void vtaskusart1_rx_task(void *argument)
   static  void v_taskcan_tx(void *argument)
   {
     (void)argument;
+
+    uint8_t txData[8] = {0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00};
+
+
     for (;;)
     {
+
+      if (a(0x123,txData,sizeof(txData),&hfdcan1)== HAL_OK)
+    {
+      HAL_GPIO_TogglePin(GPIOA, GPIO_PIN_0);   /* 发出去就翻灯，方便看 */
+    }
       osDelay(1);
     }
   }
@@ -250,7 +268,7 @@ static  void vtaskusart1_rx_task(void *argument)
   {
     (void)argument;
     TickType_t last_reset = xTaskGetTickCount();       /* 上一轮放行的时刻 */
-
+      int asdfghjk=0;
     for (;;)
     {
 
@@ -259,7 +277,7 @@ static  void vtaskusart1_rx_task(void *argument)
         
         if (uxQueueMessagesWaiting(usart_tx_t_queue) == 0 &&
             huart1.gState == HAL_UART_STATE_READY &&
-            (xTaskGetTickCount() - last_reset) >= pdMS_TO_TICKS(20))
+            (xTaskGetTickCount() - last_reset) >= pdMS_TO_TICKS(20)&&asdfghjk==1)
         {
           AGL_flag = 0;          /* 0 = 可以发（真） */
           ACC_flag = 0;

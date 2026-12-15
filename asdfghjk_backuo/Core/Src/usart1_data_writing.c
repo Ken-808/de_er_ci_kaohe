@@ -6,14 +6,12 @@
 #include "queue.h"
 #include <string.h>                 /* memcpy */
 
-/* 单帧最大字节数：等于 usart_tx_t.data[] 的大小 */
-#define UART1_TX_MAX   48
-
+/* 单帧最大字节数 = UART1_TX_SIZE（在 config.h 里） */
 /**
  * @brief  从发送队列取一帧，拷进缓冲区，用 DMA 发出去
  *
  * @param  usart_tx_t_queue  发送队列（元素类型必须是 usart_tx_t）
- * @param  buf               DMA 发送缓冲区，必须 >= UART1_TX_MAX(48) 字节，
+ * @param  buf               DMA 发送缓冲区，必须 >= UART1_TX_SIZE(48) 字节，
  *                           而且必须放在 RAM_D1（.dma_buffers 段），例如 uart1_tx_buf
  *
  * @retval pdPASS  成功启动了一次 DMA 发送
@@ -28,7 +26,7 @@ BaseType_t writingdma(QueueHandle_t usart_tx_t_queue, uint8_t *buf)
     if (xQueueReceive(usart_tx_t_queue, &msg, 0) != pdPASS) return pdFAIL;
     /* 限幅*/
     uint16_t n = msg.len;
-    if (n > UART1_TX_MAX) n = UART1_TX_MAX;//不加防溢ai老叫,但是我是真的想不到什么数据能超过48
+    if (n > UART1_TX_SIZE) n = UART1_TX_SIZE;//防溢：长度不能超过缓冲区
     if (n == 0) return pdFAIL;
 
     memcpy(buf, msg.data, n);

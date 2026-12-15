@@ -27,10 +27,10 @@
 #include "tim.h"
 #include "usart.h"
 #include "gpio.h"
-#include "bmi_shuzishuzi.h"
+
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
-
+#include "config.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -114,7 +114,22 @@ int main(void)
   MX_USART2_UART_Init();
   MX_TIM6_Init();
   /* USER CODE BEGIN 2 */
+  /* 过滤器：全收（Mask 0 表示"所有 ID 都收"） *///f4直接看注释去
+  FDCAN_FilterTypeDef sFilterConfig = {0};
+  sFilterConfig.IdType       = FDCAN_STANDARD_ID;
+  sFilterConfig.FilterIndex  = 0;
+  sFilterConfig.FilterType   = FDCAN_FILTER_MASK;
+  sFilterConfig.FilterConfig = FDCAN_FILTER_TO_RXFIFO0;
+  sFilterConfig.FilterID1    = CAN_FILTER_ID;      /* 匹配 ID，在 config.h */
+  sFilterConfig.FilterID2    = CAN_FILTER_MASK;    /* 掩码在 config.h */
+  if (HAL_FDCAN_ConfigFilter(&hfdcan1, &sFilterConfig) != HAL_OK) Error_Handler();
 
+  /* 启动 CAN */
+  if (HAL_FDCAN_Start(&hfdcan1) != HAL_OK) Error_Handler();
+
+  /* 接收中断（要收才开） */
+  if (HAL_FDCAN_ActivateNotification(&hfdcan1, FDCAN_IT_RX_FIFO0_NEW_MESSAGE, 0) != HAL_OK)
+    Error_Handler();
   /* USER CODE END 2 */
 
   /* Init scheduler */

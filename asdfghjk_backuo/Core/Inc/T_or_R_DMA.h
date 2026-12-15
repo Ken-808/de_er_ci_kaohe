@@ -9,10 +9,9 @@
 #define REAL_ONE_FOR_TEST2_T_OR_R_DMA_H
 
 #include <stdint.h>
+#include "config.h"     /* UART1_RX_SIZE / UART1_TX_SIZE 在 config.h */
 
-#define UART1_RX_SIZE   128
-#define UART1_TX_SIZE   48
-#define SPI6_TX_SIZE    9
+#define SPI6_TX_SIZE    9      /* WS2812 一帧 9 字节（焊死在灯上，不改） */
 
 
 extern uint8_t uart1_rx_buf[UART1_RX_SIZE];     /* RAM_D1，USART1 DMA 接收 */
