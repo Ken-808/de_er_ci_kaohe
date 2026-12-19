@@ -11,7 +11,7 @@
 #include <stdint.h>
 #include "bsp_config.h"     /* UART1_RX_SIZE / UART1_TX_SIZE 在 bsp_config.h */
 
-#define SPI6_TX_SIZE    9      /* WS2812 一帧 9 字节（焊死在灯上，不改） */
+#define SPI6_TX_SIZE    9      /* WS2812 一帧 9 字节*/
 
 
 extern uint8_t uart1_rx_buf[UART1_RX_SIZE];     /* RAM_D1，USART1 DMA 接收 */

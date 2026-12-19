@@ -49,11 +49,14 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     BSP/Src/bsp_imu.c
     BSP/Src/bsp_uart.c
     BSP/Src/bsp_uart_msg.c
+    App/Src/app_tasks.c
 )
 
 # Add include paths
 target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE
     BSP/Inc
+    App/Inc
+    Devices/Inc
 )
 
 # Add project symbols (macros)
