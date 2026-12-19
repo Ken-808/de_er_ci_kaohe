@@ -2,11 +2,11 @@
 // Created by chens on 2026/11/28.
 //
 
-#include "usart1_data_writing.h"
+#include "bsp_uart.h"
 #include "queue.h"
 #include <string.h>                 /* memcpy */
 
-/* 单帧最大字节数 = UART1_TX_SIZE（在 config.h 里） */
+/* 单帧最大字节数 = UART1_TX_SIZE（在 bsp_config.h 里） */
 /**
  * @brief  从发送队列取一帧，拷进缓冲区，用 DMA 发出去
  *

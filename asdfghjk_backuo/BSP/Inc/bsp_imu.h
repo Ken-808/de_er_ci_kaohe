@@ -2,8 +2,8 @@
 // Created by chens on 2026/12/13.
 //
 
-#ifndef REAL_ONE_FOR_TEST2_MPI_SHUZISHUZI_H
-#define REAL_ONE_FOR_TEST2_MPI_SHUZISHUZI_H
+#ifndef BSP_IMU_H
+#define BSP_IMU_H
 
 #include <stdint.h>
 
@@ -25,4 +25,4 @@ _088_t bmi088_read_anglespeed(_088_x_y_z_number_t *_088number);                 
 _088_t bmi088_read_acceleration(_088_x_y_z_number_t *_088number);               // 读加速度，单位 g
 _088_t bmi088_read_ID(uint8_t *acc_id, uint8_t *gyro_id);                       // 读芯片ID：acc=0x1E gyro=0x0F
 
-#endif //REAL_ONE_FOR_TEST2_MPI_SHUZISHUZI_H
+#endif //BSP_IMU_H

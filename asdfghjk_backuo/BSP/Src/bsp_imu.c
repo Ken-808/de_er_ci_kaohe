@@ -1,13 +1,13 @@
 //
 // Created by chens on 2026/12/13.
 //
-#include "bmi_shuzishuzi.h"
+#include "bsp_imu.h"
 #include "spi.h"                    /* hspi2 */
 #include "main.h"                   /* GPIO 宏 */
 
 #include <string.h>
 
-#include "config.h"                 /* CHANGE_HUANJING_MODE 等可调参数 */
+#include "bsp_config.h"                 /* CHANGE_HUANJING_MODE 等可调参数 */
 
 #if CHANGE_HUANJING_MODE
 #include "cmsis_os2.h"              /* 只有 RTOS 环境才需要这个头文件 */

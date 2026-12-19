@@ -28,12 +28,12 @@
 /* USER CODE BEGIN Includes */
 #include <stdio.h>
 #include "usart.h"
-#include "T_or_R_DMA.h"
-#include "DuiLie_struct_version.h"
+#include "bsp_dma.h"
+#include "bsp_uart_msg.h"
 #include "queue.h"
-#include "usart1_data_writing.h"
-#include "bmi_shuzishuzi.h"
-#include "can_tx_rx.h"
+#include "bsp_uart.h"
+#include "bsp_imu.h"
+#include "bsp_can.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -96,7 +96,7 @@ void MX_FREERTOS_Init(void); /* (MISRA C 2004 rule 8.1) */
   */
 void MX_FREERTOS_Init(void) {
   /* USER CODE BEGIN Init */
-  usart_tx_t_queue = xQueueCreate(UART1_TX_QUEUE_DEPTH, sizeof(usart_tx_t));   /* 串口发送队列（深度见 config.h） */
+  usart_tx_t_queue = xQueueCreate(UART1_TX_QUEUE_DEPTH, sizeof(usart_tx_t));   /* 串口发送队列（深度见 bsp_config.h） */
   if (usart_tx_t_queue == NULL) { for (;;) { } }            /* 创建失败就死机，方便调试 */
   /* USER CODE END Init */
 

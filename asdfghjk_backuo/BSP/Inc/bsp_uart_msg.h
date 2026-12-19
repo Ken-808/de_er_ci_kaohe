@@ -4,8 +4,8 @@
 // 队列元素类型定义
 //
 
-#ifndef REAL_ONE_FOR_TEST2_DUILIE_STRUCT_VERSION_H
-#define REAL_ONE_FOR_TEST2_DUILIE_STRUCT_VERSION_H
+#ifndef BSP_UART_MSG_H
+#define BSP_UART_MSG_H
 
 #include <stdint.h>             /* uint8_t / uint16_t */
 
@@ -16,4 +16,4 @@ typedef struct
 } usart_tx_t;
 
 extern usart_tx_t usart_tx;
-#endif //REAL_ONE_FOR_TEST2_DUILIE_STRUCT_VERSION_H
+#endif //BSP_UART_MSG_H

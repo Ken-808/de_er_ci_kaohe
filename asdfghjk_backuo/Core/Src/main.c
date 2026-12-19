@@ -30,7 +30,7 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
-#include "config.h"
+#include "bsp_config.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -120,8 +120,8 @@ int main(void)
   sFilterConfig.FilterIndex  = 0;
   sFilterConfig.FilterType   = FDCAN_FILTER_MASK;
   sFilterConfig.FilterConfig = FDCAN_FILTER_TO_RXFIFO0;
-  sFilterConfig.FilterID1    = CAN_FILTER_ID;      /* 匹配 ID，在 config.h */
-  sFilterConfig.FilterID2    = CAN_FILTER_MASK;    /* 掩码在 config.h */
+  sFilterConfig.FilterID1    = CAN_FILTER_ID;      /* 匹配 ID，在 bsp_config.h */
+  sFilterConfig.FilterID2    = CAN_FILTER_MASK;    /* 掩码在 bsp_config.h */
   if (HAL_FDCAN_ConfigFilter(&hfdcan1, &sFilterConfig) != HAL_OK) Error_Handler();
 
   /* 启动 CAN */

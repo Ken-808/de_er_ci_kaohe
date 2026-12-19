@@ -4,7 +4,7 @@
 // DMA 缓冲区的【定义】，只在这里写一次
 //
 
-#include "T_or_R_DMA.h"
+#include "bsp_dma.h"
 
 /* DMA1/DMA2 能访问 RAM_D1 (0x24000000) */
 __attribute__((section(".dma_buffers"), aligned(32)))
