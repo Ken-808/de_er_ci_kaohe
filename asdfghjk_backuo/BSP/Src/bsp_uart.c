@@ -36,3 +36,34 @@ BaseType_t writingdma(QueueHandle_t usart_tx_t_queue, uint8_t *buf)
 
     return pdPASS;
 }
+
+/* ==================== USART1 接收（照搬 F103 的 HuanChongQu.c） ==================== */
+uint8_t receive[8] = {0};
+volatile uint8_t which = 0;
+volatile uint8_t done = 0;
+int shuzi = 0;
+
+void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart)
+{
+    if (huart->Instance == USART1)
+    {
+        if (receive[which] != '!')
+        {
+            which++;
+            if (which >= sizeof(receive)) which = 0;   /* 防越界（F103 原来没这行） */
+        }
+        else
+        {
+            receive[which] = '\0';
+            which = 0;
+            done = 1;
+        }
+        HAL_UART_Receive_IT(&huart1, &receive[which], 1);
+    }
+}
+
+/* 启动 USART1 接收（main 初始化时调一次） */
+void bsp_uart_init(void)
+{
+    HAL_UART_Receive_IT(&huart1, &receive[0], 1);
+}

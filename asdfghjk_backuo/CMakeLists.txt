@@ -32,7 +32,10 @@ message("Build type: " ${CMAKE_BUILD_TYPE})
 enable_language(C ASM)
 
 # Create an executable object type
-add_executable(${CMAKE_PROJECT_NAME})
+add_executable(${CMAKE_PROJECT_NAME}
+        Devices/Inc/motor.h
+        BSP/Inc/pid.h
+        BSP/Src/pid.c)
 
 # Add STM32CubeMX generated sources
 add_subdirectory(cmake/stm32cubemx)
@@ -49,6 +52,7 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     BSP/Src/bsp_imu.c
     BSP/Src/bsp_uart.c
     BSP/Src/bsp_uart_msg.c
+    Devices/Src/motor.c
     App/Src/app_tasks.c
 )
 

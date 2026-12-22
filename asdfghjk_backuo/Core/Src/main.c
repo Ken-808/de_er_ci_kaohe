@@ -31,6 +31,7 @@
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 #include "bsp_can.h"
+#include "bsp_uart.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -113,8 +114,12 @@ int main(void)
   MX_USART1_UART_Init();
   MX_USART2_UART_Init();
   MX_TIM6_Init();
+  MX_UART5_Init();
+  MX_TIM12_Init();
   /* USER CODE BEGIN 2 */
   if (!bsp_can_init()) Error_Handler();     /* 过滤器 + 启动 + 接收中断，在 BSP/Src/bsp_can.c */
+    HAL_TIM_PWM_Start(&htim12, TIM_CHANNEL_2);
+  bsp_uart_init();                          /* 启动 USART1 中断接收（每收 1 字节续 1 次） */
   /* USER CODE END 2 */
 
   /* Init scheduler */

@@ -11,6 +11,7 @@
 #include "queue.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 
 #include "usart.h"
 #include "fdcan.h"
@@ -20,7 +21,9 @@
 #include "bsp_uart.h"
 #include "bsp_imu.h"
 #include "bsp_can.h"
-
+#include "motor.h"
+#include "pid.h"
+#include "tim.h"
 /* ==================== 任务句柄 ==================== */
 static TaskHandle_t htaskusart1_rx = NULL;
 static TaskHandle_t h_taskcan_tx = NULL;
@@ -28,14 +31,18 @@ static TaskHandle_t h_taskcan_rx = NULL;
 static TaskHandle_t h_taskspi6 = NULL;
 static TaskHandle_t h_taskspi2 = NULL;
 static TaskHandle_t h_usart1_tx = NULL;
-
+//电机加这里//还要在can rx里加超市检测//chuanko要加标识不然会爆
+static motor_t motor1;
+static motor_t motor2;
+static pid_t   speed_pid;        /* 速度环 PID */
 /* ==================== 串口发送队列 ==================== */
 static QueueHandle_t usart_tx_t_queue = NULL;
 
 /* 每轮打印的"放行标志"：0 = 可以发（真），1 = 本轮已发（假）—— 取值约定和 _088_ok 一致 */
 static volatile uint8_t AGL_flag = 0;
 static volatile uint8_t ACC_flag = 0;
-
+static volatile uint8_t m1_flag  = 0;
+static volatile uint8_t m2_flag  = 0;
 /* ==================== 任务函数声明 ==================== */
 static void vtaskusart1_rx_task(void *argument);
 static void v_taskcan_tx(void *argument);
@@ -46,6 +53,18 @@ static void v_usart1_tx_task(void *argument);
 
 void app_rtos_init(void)
 {
+  if (!motor_init(&motor1, 0x200, 0x201)) { for (;;) { } }   /* 1 号 M3508 */
+  if (!motor_init(&motor2, 0x200, 0x202)) { for (;;) { } }   /* 2 号 M3508 */
+
+  /* 速度环 PID 参数（目标/反馈都是 rpm，输出是电流指令 ±16384） */
+  speed_pid.Kp         = 20.0f;
+  speed_pid.Ki         = 0.0f;      /* I = 0 → 只用 P */
+  speed_pid.Kd         = 0.0f;      /* D = 0 */
+  speed_pid.leijidemax = 5000.0f;
+  speed_pid.outputmax  = 16384.0f;
+  speed_pid.leiji      = 0.0f;
+  speed_pid.error      = 0.0f;
+  speed_pid.last_error = 0.0f;
 
     usart_tx_t_queue = xQueueCreate(UART1_TX_QUEUE_DEPTH, sizeof(usart_tx_t));   /* 串口发送队列（深度见 bsp_config.h） */
     if (usart_tx_t_queue == NULL) { for (;;) { } }            /* 创建失败就死机，方便调试 */
@@ -70,14 +89,16 @@ static  void vtaskusart1_rx_task(void *argument)
 {
   (void)argument;
   for (;;)
-  {  
+  {
+    if (done == 1)
+    {
+      done = 0;
+      shuzi = atoi((char *)&receive[2]);
+
+
+    }
+
     osDelay(3);
-
-
-
-
-
-
   }
 }
   /////////////////////////////////////////////////////////////////////////////////
@@ -90,9 +111,16 @@ static  void vtaskusart1_rx_task(void *argument)
 
 
 
-
+ 
     for (;;)
     {
+      motor_check_timeout(&motor2);
+      motor_check_timeout(&motor1);
+      if (motor1.online)
+      {usart_tx_t msg;
+        msg.len=snprintf((char*)msg.data,UART1_TX_SIZE,"m1.a=%hu,s=%hd,c=%hd,t=%hu\n ",motor1.angle,motor1.speed,motor1.current,motor1.temp);
+        if (xQueueSend(usart_tx_t_queue,&msg,0) == pdPASS) m1_flag = 1;
+      }
       osDelay(1);
     }
   }
@@ -101,16 +129,19 @@ static  void vtaskusart1_rx_task(void *argument)
   {
     (void)argument;
 
-    uint8_t txData[8] = {0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00};
-
-
     for (;;)
     {
+      int16_t cmd = 0;
 
-      if (a(0x123,txData,sizeof(txData),&hfdcan1)== HAL_OK)
-    {
-        /* 发出去就翻灯，方便看 */
-    }
+      if (motor1.online)
+      {
+        /* 速度环：目标 shuzi(rpm)，反馈 motor1.speed(rpm)，1ms 周期 */
+        cmd = Calc_SpeedPID(&speed_pid, (float)shuzi, (float)motor1.speed, 0.001f);
+      }
+      /* 电机离线 → cmd 保持 0，不给电流 */
+
+      dji_send_current(0x200, cmd, 0, 0, 0);   /* 1 号电机：0x200 帧第 0 槽 */
+
       osDelay(1);
     }
   }
@@ -169,7 +200,7 @@ static  void vtaskusart1_rx_task(void *argument)
   {
     (void)argument;
     TickType_t last_reset = xTaskGetTickCount();       /* 上一轮放行的时刻 */
-      int asdfghjk=0;
+      int asdfghjk=1;
     for (;;)
     {
 
@@ -186,6 +217,8 @@ static  void vtaskusart1_rx_task(void *argument)
         }
         osDelay(1);          /* 队列空 或 上一次 DMA 还没发完 → 让出 CPU 1ms */
       } else HAL_GPIO_TogglePin(GPIOA, GPIO_PIN_0);
+      /* __HAL_TIM_SET_COMPARE(&htim12, TIM_CHANNEL_2, shuzi); */  /* 蜂鸣器先注释，shuzi 现在给速度环用 */
+
       osDelay(1);
     }
   }
