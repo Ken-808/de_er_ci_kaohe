@@ -2,6 +2,9 @@
 // app_tasks.c —— 应用层任务
 // 原来写在 Core/Src/freertos.c 的 USER CODE 里，现在搬到这里。
 //
+// 参考来源：
+//   · 任务组织方式参考本人 F103 工程 Core/Src/freertos.c
+//
 
 #include "app_tasks.h"
 
@@ -23,6 +26,8 @@
 #include "bsp_can.h"
 #include "motor.h"
 #include "pid.h"
+#include "rc.h"
+#include "ins.h"
 #include "tim.h"
 /* ==================== 任务句柄 ==================== */
 static TaskHandle_t htaskusart1_rx = NULL;
@@ -35,6 +40,7 @@ static TaskHandle_t h_usart1_tx = NULL;
 static motor_t motor1;
 static motor_t motor2;
 static pid_t   speed_pid;        /* 速度环 PID */
+int            SHUZI = 0;        /* 遥控器给的目标转速（rpm） */
 /* ==================== 串口发送队列 ==================== */
 static QueueHandle_t usart_tx_t_queue = NULL;
 
@@ -43,6 +49,7 @@ static volatile uint8_t AGL_flag = 0;
 static volatile uint8_t ACC_flag = 0;
 static volatile uint8_t m1_flag  = 0;
 static volatile uint8_t m2_flag  = 0;
+static volatile uint8_t rc_flag  = 0;
 /* ==================== 任务函数声明 ==================== */
 static void vtaskusart1_rx_task(void *argument);
 static void v_taskcan_tx(void *argument);
@@ -53,13 +60,13 @@ static void v_usart1_tx_task(void *argument);
 
 void app_rtos_init(void)
 {
-  if (!motor_init(&motor1, 0x200, 0x201)) { for (;;) { } }   /* 1 号 M3508 */
-  if (!motor_init(&motor2, 0x200, 0x202)) { for (;;) { } }   /* 2 号 M3508 */
+  if (!motor_init(&motor1, &hfdcan1, 0x1FE, 0x205)) { for (;;) { } }   /* 1 号 GM6020：电流控制 0x1FE，反馈 0x205 */
+  if (!motor_init(&motor2, &hfdcan1, 0x1FE, 0x206)) { for (;;) { } }   /* 2 号 GM6020：反馈 0x206 */
 
   /* 速度环 PID 参数（目标/反馈都是 rpm，输出是电流指令 ±16384） */
-  speed_pid.Kp         = 20.0f;
-  speed_pid.Ki         = 0.0f;      /* I = 0 → 只用 P */
-  speed_pid.Kd         = 0.0f;      /* D = 0 */
+  speed_pid.Kp         = 5.0f;
+  speed_pid.Ki         = 10.0f;      /* I = 0 → 只用 P */
+  speed_pid.Kd         = 2.5f*0.002;      /* D = 0 */
   speed_pid.leijidemax = 5000.0f;
   speed_pid.outputmax  = 16384.0f;
   speed_pid.leiji      = 0.0f;
@@ -93,7 +100,7 @@ static  void vtaskusart1_rx_task(void *argument)
     if (done == 1)
     {
       done = 0;
-      shuzi = atoi((char *)&receive[2]);
+      shuzi = atoi((char *)&receive[2]);   //所有shuzi都可替换为SHUZI
 
 
     }
@@ -117,10 +124,37 @@ static  void vtaskusart1_rx_task(void *argument)
       motor_check_timeout(&motor2);
       motor_check_timeout(&motor1);
       if (motor1.online)
-      {usart_tx_t msg;
-        msg.len=snprintf((char*)msg.data,UART1_TX_SIZE,"m1.a=%hu,s=%hd,c=%hd,t=%hu\n ",motor1.angle,motor1.speed,motor1.current,motor1.temp);
-        if (xQueueSend(usart_tx_t_queue,&msg,0) == pdPASS) m1_flag = 1;
+      {
+        usart_tx_t msg;
+        if (m1_flag==0){
+          msg.len=snprintf((char*)msg.data,UART1_TX_SIZE,"m1.a=%hu,s=%hd,c=%hd,t=%hu\n ",motor1.angle,motor1.speed,motor1.current,motor1.temp);
+          if (xQueueSend(usart_tx_t_queue,&msg,0) == pdPASS) m1_flag = 1;
+        }
       }
+
+      /* ---------------- 遥控器 ---------------- */
+      rc_check_timeout(&rc);
+      if (rc.online)
+      {
+        float s = rc_stick(rc.ch[3]);           /* 左摇杆竖直 → -1~+1 */
+        if (s > -0.05f && s < 0.05f) s = 0.0f;  /* 中位死区 */
+        SHUZI = (int)(s * 300.0f);              /* 最大 300 rpm */
+      }
+      else
+      {
+        SHUZI = 0;                              /* 断联 → 目标 0 */
+      }
+
+      if (rc_flag == 0)                         /* 每 20ms 打印一行 */
+      {
+        usart_tx_t msg;
+        msg.len = snprintf((char *)msg.data, UART1_TX_SIZE,
+                           "rc %hu,%hu,%hu,%hu s1=%u s2=%u on=%d\n ",
+                           rc.ch[0], rc.ch[1], rc.ch[2], rc.ch[3],
+                           rc.s1, rc.s2, (int)rc.online);
+        if (xQueueSend(usart_tx_t_queue, &msg, 0) == pdPASS) rc_flag = 1;
+      }
+
       osDelay(1);
     }
   }
@@ -136,11 +170,11 @@ static  void vtaskusart1_rx_task(void *argument)
       if (motor1.online)
       {
         /* 速度环：目标 shuzi(rpm)，反馈 motor1.speed(rpm)，1ms 周期 */
-        cmd = Calc_SpeedPID(&speed_pid, (float)shuzi, (float)motor1.speed, 0.001f);
+        cmd = Calc_SpeedPID(&speed_pid, (float)shuzi, (float)motor1.speed, 0.001f);   //所有shuzi都可替换为SHUZI
       }
       /* 电机离线 → cmd 保持 0，不给电流 */
 
-      dji_send_current(0x200, cmd, 0, 0, 0);   /* 1 号电机：0x200 帧第 0 槽 */
+      dji_send_current(&hfdcan1, 0x1FE, cmd, 0, 0, 0);   /* GM6020 电流控制帧 0x1FE，第 0 槽 = 1 号 */
 
       osDelay(1);
     }
@@ -149,30 +183,39 @@ static  void vtaskusart1_rx_task(void *argument)
   static  void v_taskspi2(void *argument)
   {
     (void)argument;
-    _088_x_y_z_number_t _088AGLnumber;          /* 角速度专用 */
-    _088_x_y_z_number_t _088ACCnumber;          /* 加速度专用 */
+
+    /* 初始化 BMI088（用 osDelay，必须在任务里调；失败就打印原因后停住） */
+    {
+      _088_t imu_ret = bmi088_init();
+      if (imu_ret != _088_ok)
+      {
+        uint8_t imu_a = 0, imu_g = 0;
+        usart_tx_t msg;
+        bmi088_read_ID(&imu_a, &imu_g);
+        msg.len = snprintf((char *)msg.data, UART1_TX_SIZE,
+                           "imu init err=%d st=%d acc=%u gyro=%u\n ",
+                           (int)imu_ret, bmi088_init_stage, imu_a, imu_g);
+        while (xQueueSend(usart_tx_t_queue, &msg, 0) != pdPASS) osDelay(1);
+        for (;;) { osDelay(1000); }
+      }
+    }
+
+    ins_init(); //zhelimian has a o88init,w really pa ta gei motor fly le                                /* 姿态解算内部状态（四元数置单位） */
+    ins_calibrate();                            /* 上电静止 2s：陀螺零偏校准 + 重力初始化姿态（期间别动板子） */
 
     for (;;)
     {
       usart_tx_t msg;
 
-      /* 读数：每次都读，不受 flag 影响 */
-      if (bmi088_read_anglespeed(&_088AGLnumber) == _088_ok)
-      {
-        if (AGL_flag == 0)
-        {
-          msg.len=snprintf((char*)msg.data,UART1_TX_SIZE,"AGL.x=%.2lf,y=%.2lf,z=%.2lf\n ",_088AGLnumber.x,_088AGLnumber.y,_088AGLnumber.z);
-          if (xQueueSend(usart_tx_t_queue,&msg,0) == pdPASS) AGL_flag = 1;
-        }
-      }
 
-      if (bmi088_read_acceleration(&_088ACCnumber) == _088_ok)
+      ins_update();
+
+      if (AGL_flag == 0)
       {
-        if (ACC_flag == 0)
-        {
-          msg.len=snprintf((char*)msg.data,UART1_TX_SIZE,"ACC.x=%.2lf,y=%.2lf,z=%.2lf\n ",_088ACCnumber.x,_088ACCnumber.y,_088ACCnumber.z);
-          if (xQueueSend(usart_tx_t_queue,&msg,0) == pdPASS) ACC_flag = 1;
-        }
+        /* 一帧 3 通道（FireWater）：欧拉角 roll, pitch, yaw（单位 °） */
+        ins_data_t *ins = ins_data();
+        msg.len=snprintf((char*)msg.data,UART1_TX_SIZE,"EUL:%.2lf,%.2lf,%.2lf\n",ins->roll,ins->pitch,ins->yaw);
+        if (xQueueSend(usart_tx_t_queue,&msg,0) == pdPASS) AGL_flag = 1;
       }
 
       osDelay(1);
@@ -211,8 +254,10 @@ static  void vtaskusart1_rx_task(void *argument)
             huart1.gState == HAL_UART_STATE_READY &&
             (xTaskGetTickCount() - last_reset) >= pdMS_TO_TICKS(20)&&asdfghjk==1)
         {
-          AGL_flag = 0;          /* 0 = 可以发（真） */
+         AGL_flag = 0;          /* 0 = 可以发（真） */
           ACC_flag = 0;
+          m1_flag = 0;
+          //rc_flag = 0;
           last_reset = xTaskGetTickCount();
         }
         osDelay(1);          /* 队列空 或 上一次 DMA 还没发完 → 让出 CPU 1ms */

@@ -1,6 +1,10 @@
 //
 // Created by chens on 2026/12/15.
 //
+// 参考来源：
+//   · 接收路由表 + 回调 的设计参考 trobot (https://github.com/lym12321/trobot) bsp/src/can.c
+//   · FDCAN 过滤/发送/接收 API：STM32H7 HAL 文档 (stm32h7xx_hal_fdcan.h)
+//
 #include "bsp_can.h"
 
 #include "fdcan.h"
@@ -51,9 +55,11 @@ static void can_dispatch(FDCAN_HandleTypeDef *hfdcan, uint32_t id, const uint8_t
     }
 }
 
-bool bsp_can_init(void)
+bool bsp_can_init(FDCAN_HandleTypeDef *hfdcan)
 {
     FDCAN_FilterTypeDef f = {0};
+
+    if (hfdcan == NULL) return false;
 
     f.IdType       = FDCAN_STANDARD_ID;
     f.FilterIndex  = 0;
@@ -62,9 +68,9 @@ bool bsp_can_init(void)
     f.FilterID1    = CAN_FILTER_ID;
     f.FilterID2    = CAN_FILTER_MASK;
 
-    if (HAL_FDCAN_ConfigFilter(&hfdcan1, &f) != HAL_OK) return false;
-    if (HAL_FDCAN_Start(&hfdcan1) != HAL_OK) return false;
-    if (HAL_FDCAN_ActivateNotification(&hfdcan1, FDCAN_IT_RX_FIFO0_NEW_MESSAGE, 0) != HAL_OK) return false;
+    if (HAL_FDCAN_ConfigFilter(hfdcan, &f) != HAL_OK) return false;
+    if (HAL_FDCAN_Start(hfdcan) != HAL_OK) return false;
+    if (HAL_FDCAN_ActivateNotification(hfdcan, FDCAN_IT_RX_FIFO0_NEW_MESSAGE, 0) != HAL_OK) return false;
 
     return true;
 }

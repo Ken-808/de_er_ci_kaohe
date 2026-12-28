@@ -8,11 +8,12 @@
 #define BSP_UART_MSG_H
 
 #include <stdint.h>             /* uint8_t / uint16_t */
+#include "bsp_config.h"         /* UART1_TX_SIZE */
 
 typedef struct
 {
-    uint8_t  data[48];          /* 数据内容，最多 48 字节 */
-    uint16_t len;               /* 实际长度（sprintf 的返回值） */
+    uint8_t  data[UART1_TX_SIZE];   /* 数据内容，大小跟 UART1_TX_SIZE 走 */
+    uint16_t len;                   /* 实际长度（sprintf 的返回值） */
 } usart_tx_t;
 
 extern usart_tx_t usart_tx;

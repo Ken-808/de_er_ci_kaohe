@@ -15,7 +15,7 @@ HAL_StatusTypeDef a(uint32_t id,const uint8_t*data, uint32_t length,FDCAN_Handle
 
 
 /* 配置过滤器 + 启动 CAN + 打开接收中断（原来写在 main.c 的 USER CODE 2 里） */
-bool bsp_can_init(void);
+bool bsp_can_init(FDCAN_HandleTypeDef *hfdcan);
 
 /* ==================== CAN 接收路由表 ==================== */
 

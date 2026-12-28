@@ -15,7 +15,7 @@
 
 /* ==================== USART1 DMA 缓冲区 ==================== */
 #define UART1_RX_SIZE           128     /* 接收缓冲（字节） */
-#define UART1_TX_SIZE           48      /* 发送缓冲（字节），必须 >= usart_tx_t.data 大小 */
+#define UART1_TX_SIZE           64      /* 发送缓冲（字节），必须 >= usart_tx_t.data 大小（6 通道 FireWater 一帧最长 ~49 字节） */
 
 /* ==================== USART1 发送队列 ==================== */
 #define UART1_TX_QUEUE_DEPTH    8       /* 队列深度（条） */

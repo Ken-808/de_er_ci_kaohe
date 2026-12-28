@@ -1,6 +1,9 @@
 //
 // Created by chens on 2026/12/21.
 //
+// 参考来源：
+//   · PID 结构（leiji/leijidemax/outputmax/error…）：本人 F103 工程 Core/Src/pid.c
+//
 
 #include "pid.h"
 

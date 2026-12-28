@@ -53,6 +53,8 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     BSP/Src/bsp_uart.c
     BSP/Src/bsp_uart_msg.c
     Devices/Src/motor.c
+    Devices/Src/rc.c
+    Devices/Src/ins.c
     App/Src/app_tasks.c
 )
 

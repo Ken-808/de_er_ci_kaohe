@@ -32,6 +32,7 @@
 /* USER CODE BEGIN Includes */
 #include "bsp_can.h"
 #include "bsp_uart.h"
+#include "rc.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -117,9 +118,10 @@ int main(void)
   MX_UART5_Init();
   MX_TIM12_Init();
   /* USER CODE BEGIN 2 */
-  if (!bsp_can_init()) Error_Handler();     /* 过滤器 + 启动 + 接收中断，在 BSP/Src/bsp_can.c */
+  if (!bsp_can_init(&hfdcan1)) Error_Handler();     /* 过滤器 + 启动 + 接收中断，在 BSP/Src/bsp_can.c */
     HAL_TIM_PWM_Start(&htim12, TIM_CHANNEL_2);
   bsp_uart_init();                          /* 启动 USART1 中断接收（每收 1 字节续 1 次） */
+  rc_init();                                /* 启动 UART5 DBUS 接收（18 字节一帧） */
   /* USER CODE END 2 */
 
   /* Init scheduler */
