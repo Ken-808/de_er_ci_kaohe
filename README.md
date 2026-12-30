@@ -85,14 +85,14 @@ openocd -f stlink.cfg -c "program build/Debug/asdfghjk.elf verify reset exit"
 ### ⚠️ 用 CubeMX 重新生成代码时注意
 
 - 手写代码都在 `USER CODE BEGIN/END` 里（`main.c`、`freeRTOS.c`）——别写在块外面。
-- **串口回调注册开关**：`Core/Inc/stm32h7xx_hal_conf.h` 的 `USE_HAL_UART_REGISTER_CALLBACKS` 必须是 `1U`
+- ~~**串口回调注册开关**：`Core/Inc/stm32h7xx_hal_conf.h` 的 `USE_HAL_UART_REGISTER_CALLBACKS` 必须是 `1U`
   （USART1 / UART5 各自注册接收回调）。**CubeMX 重新生成会把它改回 0U**，需要在
   `Project Manager → Advanced Settings → Register Callbacks` 里勾上 `UART/USART`，或者生成后手动改回 `1U`。
-  （`BSP/Src/bsp_uart.c` 里加了 `#error` 防呆，忘了改会编译报错提醒。）
-- **OCTOSPI2 的参数**（外置 W25Q64）：`Clock Presc = 8`、`Sample Shifting = Half Cycle`、
+  （`BSP/Src/bsp_uart.c` 里加了 `#error` 防呆，忘了改会编译报错提醒。）~~
+- ~~**OCTOSPI2 的参数**（外置 W25Q64）：`Clock Presc = 8`、`Sample Shifting = Half Cycle`、
   `Device Size = 23`、`Clock Mode = High`、`Memory Type = Micron`、`Fifo Threshold = 1`；
   Mode = **Quad SPI**，并勾上 `Port1 CLK` / `Chip Select Port1 NCS` / `Data[3:0] = Port 1`（即 OCTOSPIM 路由）。
-  引脚：PB2=CLK、PE11=NCS、PD11=IO0、PB0=IO1、PA3=IO2、PA1=IO3。
+  引脚：PB2=CLK、PE11=NCS、PD11=IO0、PB0=IO1、PA3=IO2、PA1=IO3。~~
 - `BSP/`、`Devices/`、`App/`、`Middlewares/Third_Party/EasyFlash/` 不在 CubeMX 管理范围，重新生成不会动它们。
 - CMake 源文件列表在用户维护的 `CMakeLists.txt` 的 `target_sources()` 里，新增 `.c` 记得加。
 
@@ -143,14 +143,14 @@ openocd -f stlink.cfg -c "program build/Debug/asdfghjk.elf verify reset exit"
 | 想改什么 | 位置 |
 |---|---|
 | **BMI088 量程 / ODR / 带宽**（`ACC_RANGE` / `ACC_CONF` / `GYRO_RANGE` / `GYRO_BANDWIDTH`）| `BSP/Src/bsp_imu.c` `bmi088_init()` |
-| **蜂鸣器 PWM 频率**（PSC / ARR）| CubeMX（TIM12）；`BSP/Inc/bsp_buzzer.h` 的 `BSP_BUZZER_MAX_DUTY` 对应 ARR |
+| ~~**蜂鸣器 PWM 频率**（PSC / ARR）~~ | ~~CubeMX（TIM12）；`BSP/Inc/bsp_buzzer.h` 的 `BSP_BUZZER_MAX_DUTY` 对应 ARR~~ |
 | **蜂鸣器提示音占空比 / 时长** | `App/Src/app_params.c` 的 `app_reply()` 里 `bsp_buzzer_beep(500, 200)` |
 | **WS2812 帧长** `SPI6_TX_SIZE` | `BSP/Inc/bsp_dma.h` |
 | **DMA 缓冲区**（`uart1_rx_buf` / `uart1_tx_buf` / `spi6_tx_buf`）| `BSP/Src/bsp_dma.c`（段 `.dma_buffers` → RAM_D1、`.dma_buffers_d3` → RAM_D3）|
-| **USART 波特率/位数/校验** | CubeMX（`asdfghjk.ioc` → `Core/Src/usart.c`）|
-| **OCTOSPI2 时钟分频 / 采样相位** | CubeMX（`asdfghjk.ioc`）或 `Core/Src/octospi.c` |
-| **FreeRTOS 堆大小 / 优先级** | CubeMX（`FreeRTOS → Config parameters → TOTAL_HEAP_SIZE`）→ `FreeRTOSConfig.h` |
-| **HAL 回调注册开关** | `Core/Inc/stm32h7xx_hal_conf.h`：`USE_HAL_UART_REGISTER_CALLBACKS 1U` |
+| ~~**USART 波特率/位数/校验**~~ | ~~CubeMX（`asdfghjk.ioc` → `Core/Src/usart.c`）~~ |
+| ~~**OCTOSPI2 时钟分频 / 采样相位**~~ | ~~CubeMX（`asdfghjk.ioc`）或 `Core/Src/octospi.c`~~ |
+| ~~**FreeRTOS 堆大小 / 优先级**~~ | ~~CubeMX（`FreeRTOS → Config parameters → TOTAL_HEAP_SIZE`）→ `FreeRTOSConfig.h`~~ |
+| ~~**HAL 回调注册开关**~~ | ~~`Core/Inc/stm32h7xx_hal_conf.h`：`USE_HAL_UART_REGISTER_CALLBACKS 1U`~~ |
 
 ### 4.6 EasyFlash 配置
 
@@ -357,13 +357,12 @@ int bsp_w25q64_erase(addr, len);            /* 按扇区循环 */
   - 拨杆使能开关未做（`SWITCHMODE` 现在是速度/位置环切换，**不是使能**；未使能不得误动电机还没实现）
   - 串口没有输出“目标速度 / 控制输出 cmd / 设备在线”等关键状态
   - **LED 灯语未设计**（LED 目前也没点亮：`bsp_led_set` 被注释，反汇编还原的驱动还没在硬件上验证）
-- **6.3 位置闭环**：已实现（按键松开走角度环），但**没测过/没调参**
+- **6.3 位置闭环**：已实现（按键松开走角度环），已测试
 - **6.4 姿态**：解算 + 1kHz 定时已有，**实测频率数据与转动验证记录没写**
 - **4.1**：`bsp_led` / `bsp_buzzer` 封装有了，但**亮度控制没做**，灯语没做
 - **6.2 遥控器**：断联 → `SHUZI=0` 已接；`s1/s2` 未使用
 - 达妙（DM）电机未支持（只有 DJI 电机）
-- 陀螺零偏只做上电校准（无温度补偿）
-- **测试记录没整理进仓库**（调试时的截图/日志在个人记录里）
+- 陀螺零偏只做上电校准（无温度补偿）（不敢开，需要的话直接放散热口吹吹吧）
 - `CubeMX` 重新生成后记得检查 `USE_HAL_UART_REGISTER_CALLBACKS=1U` 与 OCTOSPI2 的分频/采样参数
 
 ---
