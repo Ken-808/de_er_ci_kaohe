@@ -14,6 +14,29 @@
 #include "fdcan.h"
 #include "bsp_config.h"    /* MOTOR_OFFLINE_MS */
 
+/* ==================== 型号/ID → 帧号 的弱函数 ==================== */
+/* 默认实现：GM6020 电流模式
+     反馈帧 = 0x204 + ID（ID1 → 0x205 … ID7 → 0x20B）
+     控制帧：ID1~4 → 0x1FE（槽 0~3）；ID5~7 → 0x2FE（槽 0~2）
+   想换协议（M3508、达妙…）：在自己文件里写一个同名函数，不加 __weak 就会覆盖这个默认实现 */
+__weak void motor_resolve(motor_model_t model, uint8_t id,
+                          uint32_t *ctrl_id, uint32_t *fb_id, uint8_t *slot)
+{
+    (void)model;                       /* 目前只有 GM6020 一种协议 */
+
+    *fb_id = 0x204U + id;
+    if (id <= 4U)
+    {
+        *ctrl_id = 0x1FEU;            /* GM6020 电流模式，ID1~4 */
+        *slot    = (uint8_t)(id - 1U);
+    }
+    else
+    {
+        *ctrl_id = 0x2FEU;            /* GM6020 电流模式，ID5~7 */
+        *slot    = (uint8_t)(id - 5U);
+    }
+}
+
 /* 收到该电机的反馈帧时被调用（★ 中断上下文，只搬数据） */
 static void motor_on_feedback(void *ctx, uint32_t id,
                               const uint8_t *data, uint8_t len)
@@ -31,11 +54,19 @@ static void motor_on_feedback(void *ctx, uint32_t id,
     (void)id;
 }
 
-bool motor_init(motor_t *m, FDCAN_HandleTypeDef *hfdcan, uint32_t ctrl_id, uint32_t fb_id)// 电机,总线,控制id,反馈id
+bool motor_init(motor_t *m, FDCAN_HandleTypeDef *hfdcan, uint8_t id, motor_model_t model)
 {
+    uint32_t ctrl_id = 0, fb_id = 0;
+    uint8_t slot = 0;
+
+    motor_resolve(model, id, &ctrl_id, &fb_id, &slot);   /* 型号+ID → 帧号（弱函数） */
+
     m->hfdcan  = hfdcan;
     m->ctrl_id = ctrl_id;
     m->fb_id   = fb_id;
+    m->id      = id;
+    m->model   = model;
+    m->slot    = slot;
     m->online  = false;//还未上线
 
     return bsp_can_add_route(hfdcan, fb_id, motor_on_feedback, m);//注册
@@ -47,6 +78,16 @@ void motor_check_timeout(motor_t *m)
     {
         m->online = false;
     }
+}
+
+/* 发单台电机的电流指令：自动用 m->ctrl_id / m->slot 组 4 槽帧（其他槽 0） */
+void motor_send_current(motor_t *m, int16_t cmd)
+{
+    int16_t c[4] = {0, 0, 0, 0};
+
+    if (m == NULL || m->hfdcan == NULL || m->slot > 3U) return;
+    c[m->slot] = cmd;
+    dji_send_current(m->hfdcan, m->ctrl_id, c[0], c[1], c[2], c[3]);
 }
 
 /* 发一帧 DJI 电流指令：4 个 int16，大端 */

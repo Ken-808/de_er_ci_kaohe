@@ -100,8 +100,8 @@ openocd -f stlink.cfg -c "program build/Debug/asdfghjk.elf verify reset exit"
 
 ## 四、★ 可自定义的参数（用户只需要打开两个文件）
 
-> 日常调参只碰这两个文件：**`BSP/Inc/bsp_config.h`**（所有可调宏）和
-> **`App/Src/app_tasks.c`**（PID 参数、电机 ID、任务等）。
+> 日常调参只碰这两个文件：**`BSP/Inc/bsp_config.h`**（所有可调宏，含电机型号/ID）和
+> **`App/Src/app_tasks.c`**（PID 参数、任务等）。
 
 ### 4.1 `BSP/Inc/bsp_config.h` —— 可调宏（全部在这里）
 
@@ -121,6 +121,8 @@ openocd -f stlink.cfg -c "program build/Debug/asdfghjk.elf verify reset exit"
 | `RC_STICK_MAX_RPM` | `300.0f` | 满杆对应的目标转速 rpm（`SHUZI = s * 该值`）|
 | `RC_OFFLINE_MS` | `100` | 遥控器多少 ms 没帧判离线 |
 | `MOTOR_OFFLINE_MS` | `100` | 电机反馈多少 ms 没帧判离线 |
+| `MOTOR1_MODEL` / `MOTOR1_ID` | `MOTOR_MODEL_GM6020` / `1` | 1 号电机：型号 + ID（→ 控制帧/反馈帧/槽位由弱函数 `motor_resolve()` 算）|
+| `MOTOR2_MODEL` / `MOTOR2_ID` | `MOTOR_MODEL_GM6020` / `2` | 2 号电机：型号 + ID |
 | `INS_KP` | `0.8f` | Mahony 加速度计比例增益 |
 | `INS_GYRO_ACC_LPF` | `0.3f` | 角加速度低通系数（0~1）|
 | `INS_CALI_MS` | `2000` | 上电静止校准时长（毫秒）|
@@ -130,7 +132,7 @@ openocd -f stlink.cfg -c "program build/Debug/asdfghjk.elf verify reset exit"
 | 想改什么 | 位置 |
 |---|---|
 | **速度环 / 角度环 PID 默认参数** | `app_rtos_init()` 里 `speed_pid.*` / `angle_pid.*` |
-| **电机 ID**（控制帧 ID / 反馈 ID）| `app_rtos_init()` 的 `motor_init(...)` + `v_taskcan_tx()` 的 `dji_send_current(...)` |
+| **电机 ID / 型号**（控制帧 / 反馈帧会跟着自动变）| 见 4.1 的 `MOTORx_MODEL` / `MOTORx_ID`（在 `bsp_config.h`）|
 | **遥控器 → 目标转速映射**（用哪个通道）| `v_taskcan_rx()` 里 `rc_stick(rc.ch[3])` |
 | **任务栈 / 优先级** | `app_rtos_init()` 的 `xTaskCreate(...)` |
 | **速度环 / 位置环切换** | `v_taskcan_tx()` 的 `SWITCHMODE()` 判断 |
@@ -198,18 +200,22 @@ rc.online;     /* 100ms 没帧 → false */
 
 ```c
 static motor_t motor1;                                   /* 全局/静态 */
-motor_init(&motor1, &hfdcan1, 0x1FE, 0x205);             /* 仓库里当前：控制 0x1FE，反馈 0x205（ID1）*/
+motor_init(&motor1, &hfdcan1, MOTOR1_ID, MOTOR1_MODEL);  /* 型号 + ID（见 bsp_config.h）→ 自动算帧号 */
 /* 反馈：motor1.angle / speed / current / temp / online / last_rx_ms */
+/* motor1.ctrl_id / fb_id / id / model / slot 也都填好了 */
 motor_check_timeout(&motor1);                            /* 1ms 任务里调 */
-dji_send_current(&hfdcan1, 0x1FE, c1, c2, c3, c4);       /* 4 台电机一帧，±16384 ↔ ±3A(GM6020 电流模式) */
+motor_send_current(&motor1, cmd);                        /* 按 motor1 自己的 ctrl_id / slot 发电流 */
 ```
 
+- **换电机 ID 只改 `bsp_config.h` 的 `MOTORx_ID`**（换型号改 `MOTORx_MODEL`）。
+  对应关系由弱函数 `motor_resolve(model, id, &ctrl_id, &fb_id, &slot)` 算：
+  反馈 = `0x204 + ID`；控制帧 ID1~4 → `0x1FE`（槽 0~3）、ID5~7 → `0x2FE`（槽 0~2）。
+  （仓库里 `MOTOR1_ID = 1`，即 0x1FE/0x205；本地开发时用 ID7 也只是改这个宏。）
+- **换协议 / 型号**：在 `motor_model_t` 里加一项，然后**自己写一个同名 `motor_resolve()`（不加 `__weak`）**，
+  它就会覆盖 `motor.c` 里的默认实现（默认实现见 `Devices/Src/motor.c`，是 `__weak` 的）。
+  另外反馈帧解析在 `motor_on_feedback()`、发帧在 `dji_send_current()`。
 - 电机反馈 / 控制 ID 参考：GM6020 反馈 `0x205~0x20B`，当前模式 `0x1FE`/`0x2FE`（电压模式 `0x1FF`/`0x2FF`）；
   M3508/M2006 反馈 `0x201~0x208`，控制 `0x200/0x1FF`。
-- **换电机 ID 要改两处**：`motor_init` 的 `ctrl_id / fb_id`，和 `dji_send_current` 的帧 ID + 槽位。
-  例如 GM6020 **ID7**：反馈 `0x20B`，电流帧 `0x2FE`，第 **3** 个参数（c3）：
-  `dji_send_current(&hfdcan1, 0x2FE, 0, 0, cmd, 0)`。
-  （开发时本地改过 ID7，仓库里保持 0x1FE/0x205 的 ID1 版本。）
 - 电机 100ms 无反馈 → `online=false` → 任务里 `cmd=0`（每 1ms 持续发 0 电流）。
 
 ### 5.4 IMU（BMI088，SPI2）

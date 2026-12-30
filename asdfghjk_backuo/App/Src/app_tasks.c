@@ -64,8 +64,8 @@ static void v_usart1_tx_task(void *argument);
 
 void app_rtos_init(void)
 {
-  if (!motor_init(&motor1, &hfdcan1, 0x1FE, 0x205)) { for (;;) { } }   /* 1 号 GM6020：电流控制 0x1FE，反馈 0x205 */
-  if (!motor_init(&motor2, &hfdcan1, 0x1FE, 0x206)) { for (;;) { } }   /* 2 号 GM6020：反馈 0x206 */
+  if (!motor_init(&motor1, &hfdcan1, MOTOR1_ID, MOTOR1_MODEL)) { for (;;) { } }   /* 1 号电机：型号/ID 见 bsp_config.h */
+  if (!motor_init(&motor2, &hfdcan1, MOTOR2_ID, MOTOR2_MODEL)) { for (;;) { } }   /* 2 号电机：型号/ID 见 bsp_config.h */
 
   /* 速度环 PID 参数（目标/反馈都是 rpm，输出是电流指令 ±16384） */
   speed_pid.Kp         = 5.0f;
@@ -192,7 +192,7 @@ static  void vtaskusart1_rx_task(void *argument)
       }
       /* 电机离线 → cmd 保持 0，不给电流 */
 
-      dji_send_current(&hfdcan1, 0x1FE, cmd, 0, 0, 0);   /* GM6020 电流控制帧 0x1FE，第 0 槽 = 1 号 */
+      motor_send_current(&motor1, cmd);   /* 用 motor1 自己的 ctrl_id / slot 发电流 */
 
       osDelay(1);
     }
