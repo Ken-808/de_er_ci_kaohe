@@ -22,6 +22,9 @@ extern rc_t rc;
 void  rc_init(void);              /* 启动 UART5 接收（main 里调一次） */
 void  rc_on_rx(void);             /* UART5 收满 18 字节时由回调调 */
 void  rc_check_timeout(rc_t *r);  /* 超过 100ms 没帧 → online=false */
-float rc_stick(uint16_t raw);     /* 364~1684 → -1.0 ~ +1.0 */
+#define RC_STICK_DEADZONE  0.05f  /* 中位死区：|v| < 该值 → 0 */
+#define RC_STICK_MAX_RPM   300.0f /* 满杆对应的目标转速（rpm）：SHUZI = s * 该值 */
+
+float rc_stick(uint16_t raw);     /* 364~1684 → -1.0 ~ +1.0（含死区） */
 
 #endif /* RC_H */

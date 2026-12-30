@@ -6,6 +6,14 @@
 #ifndef CONFIG_H
 #define CONFIG_H
 
+#include "main.h"               /* GPIOA / GPIO_PIN_15 / HAL_GPIO_ReadPin */
+
+/* ==================== 用户按键（SWITCHMODE） ==================== */
+/* 板上用户按键：PA15（上拉输入，按下一般为低电平）。换按键只改这两行 */
+#define SWITCHMODE_PORT         GPIOA
+#define SWITCHMODE_PIN          GPIO_PIN_15
+#define SWITCHMODE()            HAL_GPIO_ReadPin(SWITCHMODE_PORT, SWITCHMODE_PIN)
+
 /* ==================== 运行环境（编译期选择） ==================== */
 /* 1 = FreeRTOS 环境：延时用 osDelay，会主动让出 CPU
    0 = 裸机环境    ：延时用 HAL_Delay，自旋等待
@@ -23,5 +31,10 @@
 /* ==================== CAN 过滤器 ==================== */
 #define CAN_FILTER_ID           0x000   /* 要匹配的 ID（掩码为 0 时无意义） */
 #define CAN_FILTER_MASK         0x000   /* 掩码：0x000 = 不过滤，全收 */
+
+/* ==================== 摇杆参数（死区 / 满杆转速） ==================== */
+/* 这两项不在这里，在 Devices/Inc/rc.h：
+   · RC_STICK_DEADZONE —— 中位死区（|v| < 该值 → 0），在 rc_stick() 里处理
+   · RC_STICK_MAX_RPM  —— 满杆对应的目标转速（rpm，SHUZI = s * 该值） */
 
 #endif /* CONFIG_H */

@@ -54,11 +54,12 @@ void rc_check_timeout(rc_t *r)
         r->online = false;
 }
 
-/* 摇杆原始值 364~1684 → -1.0 ~ +1.0 */
+/* 摇杆原始值 364~1684 → -1.0 ~ +1.0（中位死区 RC_STICK_DEADZONE → 0） */
 float rc_stick(uint16_t raw)
 {
     float v = ((float)raw - 1024.0f) / 660.0f;
     if (v >  1.0f) v =  1.0f;
     if (v < -1.0f) v = -1.0f;
+    if (v > -RC_STICK_DEADZONE && v < RC_STICK_DEADZONE) v = 0.0f;   /* 中位死区 */
     return v;
 }

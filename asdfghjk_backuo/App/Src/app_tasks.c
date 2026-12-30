@@ -40,6 +40,7 @@ static TaskHandle_t h_usart1_tx = NULL;
 static motor_t motor1;
 static motor_t motor2;
 static pid_t   speed_pid;        /* 速度环 PID */
+static pid_t   angle_pid;        /* 角度环 PID（考古第一轮考核的角度 PID）*/
 int            SHUZI = 0;        /* 遥控器给的目标转速（rpm） */
 /* ==================== 串口发送队列 ==================== */
 static QueueHandle_t usart_tx_t_queue = NULL;
@@ -72,6 +73,16 @@ void app_rtos_init(void)
   speed_pid.leiji      = 0.0f;
   speed_pid.error      = 0.0f;
   speed_pid.last_error = 0.0f;
+
+  /* 角度环 PID 参数（考古第一轮考核的参数，单位/量程按实际再调） */
+  angle_pid.Kp         = 20.0f;
+  angle_pid.Ki         = 0.006f;
+  angle_pid.Kd         = 1.6f;
+  angle_pid.leijidemax = 700.0f;
+  angle_pid.outputmax  = 999.0f;
+  angle_pid.leiji      = 0.0f;
+  angle_pid.error      = 0.0f;
+  angle_pid.angle      = 0.0f;
 
     usart_tx_t_queue = xQueueCreate(UART1_TX_QUEUE_DEPTH, sizeof(usart_tx_t));   /* 串口发送队列（深度见 bsp_config.h） */
     if (usart_tx_t_queue == NULL) { for (;;) { } }            /* 创建失败就死机，方便调试 */
@@ -127,7 +138,7 @@ static  void vtaskusart1_rx_task(void *argument)
       {
         usart_tx_t msg;
         if (m1_flag==0){
-          msg.len=snprintf((char*)msg.data,UART1_TX_SIZE,"m1.a=%hu,s=%hd,c=%hd,t=%hu\n ",motor1.angle,motor1.speed,motor1.current,motor1.temp);
+          msg.len=snprintf((char*)msg.data,UART1_TX_SIZE,"M1:%hu,%hd,%hd,%hu\n",motor1.angle,motor1.speed,motor1.current,motor1.temp);   /* FireWater 4 通道 */
           if (xQueueSend(usart_tx_t_queue,&msg,0) == pdPASS) m1_flag = 1;
         }
       }
@@ -136,9 +147,8 @@ static  void vtaskusart1_rx_task(void *argument)
       rc_check_timeout(&rc);
       if (rc.online)
       {
-        float s = rc_stick(rc.ch[3]);           /* 左摇杆竖直 → -1~+1 */
-        if (s > -0.05f && s < 0.05f) s = 0.0f;  /* 中位死区 */
-        SHUZI = (int)(s * 300.0f);              /* 最大 300 rpm */
+        float s = rc_stick(rc.ch[3]);           /* 左摇杆竖直 → -1~+1（rc_stick 里已含死区） */
+        SHUZI = (int)(s * RC_STICK_MAX_RPM);    /* 满杆 = RC_STICK_MAX_RPM（定义在 rc.h） */
       }
       else
       {
@@ -169,8 +179,19 @@ static  void vtaskusart1_rx_task(void *argument)
 
       if (motor1.online)
       {
-        /* 速度环：目标 shuzi(rpm)，反馈 motor1.speed(rpm)，1ms 周期 */
-        cmd = Calc_SpeedPID(&speed_pid, (float)shuzi, (float)motor1.speed, 0.001f);   //所有shuzi都可替换为SHUZI
+        /* 按键按住 = 速度环：目标 SHUZI(rpm)，反馈 motor1.speed(rpm)，1ms 周期 */
+        if (SWITCHMODE() == GPIO_PIN_RESET)
+        {
+          cmd = Calc_SpeedPID(&speed_pid, (float)SHUZI ,(float)motor1.speed, 0.001f);
+        }
+        /* 按键松开 = 角度环（位置闭环）：目标角 shuzi(度)，反馈电机机械角(0~8191→0~360°)，
+           微分用电机角速度（rpm→°/s） */
+        else
+        {
+          float angle_deg = (float)motor1.angle * (360.0f / 8192.0f);
+          cmd = Calc_AnglePID(&angle_pid, (float)SHUZI, angle_deg,
+                              (float)motor1.speed * 6.0f, 0.001f);
+        }
       }
       /* 电机离线 → cmd 保持 0，不给电流 */
 
@@ -203,6 +224,8 @@ static  void vtaskusart1_rx_task(void *argument)
     ins_init(); //zhelimian has a o88init,w really pa ta gei motor fly le                                /* 姿态解算内部状态（四元数置单位） */
     ins_calibrate();                            /* 上电静止 2s：陀螺零偏校准 + 重力初始化姿态（期间别动板子） */
 
+    TickType_t last_wake = xTaskGetTickCount();  /* vTaskDelayUntil 基准时刻 */
+
     for (;;)
     {
       usart_tx_t msg;
@@ -218,7 +241,7 @@ static  void vtaskusart1_rx_task(void *argument)
         if (xQueueSend(usart_tx_t_queue,&msg,0) == pdPASS) AGL_flag = 1;
       }
 
-      osDelay(1);
+      vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(1));   /* 严格 1ms 周期 → ≈1000Hz */
     }
   }
   /////////////////////////////////////////////////////////////////////////////////
@@ -254,15 +277,15 @@ static  void vtaskusart1_rx_task(void *argument)
             huart1.gState == HAL_UART_STATE_READY &&
             (xTaskGetTickCount() - last_reset) >= pdMS_TO_TICKS(20)&&asdfghjk==1)
         {
-         AGL_flag = 0;          /* 0 = 可以发（真） */
-          ACC_flag = 0;
-          m1_flag = 0;
+        // AGL_flag = 0;          /* 0 = 可以发（真） */
+         // ACC_flag = 0;
+         m1_flag = 0;
           //rc_flag = 0;
           last_reset = xTaskGetTickCount();
         }
         osDelay(1);          /* 队列空 或 上一次 DMA 还没发完 → 让出 CPU 1ms */
       } else HAL_GPIO_TogglePin(GPIOA, GPIO_PIN_0);
-      /* __HAL_TIM_SET_COMPARE(&htim12, TIM_CHANNEL_2, shuzi); */  /* 蜂鸣器先注释，shuzi 现在给速度环用 */
+ 
 
       osDelay(1);
     }
