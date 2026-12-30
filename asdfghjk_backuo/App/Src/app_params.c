@@ -8,6 +8,7 @@
 
 #include "app_params.h"
 #include "easyflash.h"
+#include "bsp_config.h"      /* BUZZER_BEEP_DUTY / BUZZER_BEEP_MS */
 #include "bsp_uart.h"        /* shuzi（兼容老格式） */
 #include "bsp_buzzer.h"      /* 蜂鸣器（OK 提示音） */
 
@@ -77,10 +78,10 @@ static void app_reply(const char *fmt, ...)
     msg.len = (uint16_t)n;
     (void)xQueueSend(tx_queue, &msg, 0);
 
-    /* 回复是 “OK...” → 蜂鸣器提示一声（0.2 s） */
+    /* 回复是 “OK...” → 蜂鸣器提示一声（时长/占空比见 bsp_config.h） */
     if (msg.data[0] == 'O' && msg.data[1] == 'K')
     {
-        bsp_buzzer_beep(500, 200);
+        bsp_buzzer_beep(BUZZER_BEEP_DUTY, BUZZER_BEEP_MS);
     }
 }
 

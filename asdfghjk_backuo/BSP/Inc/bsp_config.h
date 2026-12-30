@@ -32,6 +32,13 @@
 #define CAN_FILTER_ID           0x000   /* 要匹配的 ID（掩码为 0 时无意义） */
 #define CAN_FILTER_MASK         0x000   /* 掩码：0x000 = 不过滤，全收 */
 
+/* ==================== WS2812（SPI6） ==================== */
+#define SPI6_TX_SIZE            9       /* WS2812 一帧 9 字节（RAM_D3 的 DMA 缓冲大小） */
+
+/* ==================== 蜂鸣器提示音（OK 回复时响一声） ==================== */
+#define BUZZER_BEEP_DUTY        500     /* 占空比（0~999，对应 TIM12 ARR=999） */
+#define BUZZER_BEEP_MS          200     /* 响的时长（毫秒） */
+
 /* ==================== 摇杆参数（死区 / 满杆转速） ==================== */
 /* 这两项不在这里，在 Devices/Inc/rc.h：
    · RC_STICK_DEADZONE —— 中位死区（|v| < 该值 → 0），在 rc_stick() 里处理

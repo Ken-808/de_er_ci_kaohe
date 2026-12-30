@@ -111,6 +111,9 @@ openocd -f stlink.cfg -c "program build/Debug/asdfghjk.elf verify reset exit"
 | `CAN_FILTER_ID` | `0x000` | FDCAN 过滤器 ID（掩码为 0 时无意义）|
 | `CAN_FILTER_MASK` | `0x000` | 掩码：`0x000` = 全收 |
 | `SWITCHMODE()` | PA15 上拉输入 | 板载用户按键（按下一般 = 0）；用来切换速度环 / 位置环，见 5.6 |
+| `SPI6_TX_SIZE` | `9` | WS2812 一帧字节数（`spi6_tx_buf` 大小）|
+| `BUZZER_BEEP_DUTY` | `500` | OK 回复的蜂鸣器提示音占空比（0~999，对应 TIM12 ARR）|
+| `BUZZER_BEEP_MS` | `200` | OK 回复的蜂鸣器提示音时长（毫秒）|
 
 ### 4.2 遥控器参数 —— `Devices/Inc/rc.h`
 
@@ -144,8 +147,8 @@ openocd -f stlink.cfg -c "program build/Debug/asdfghjk.elf verify reset exit"
 |---|---|
 | **BMI088 量程 / ODR / 带宽**（`ACC_RANGE` / `ACC_CONF` / `GYRO_RANGE` / `GYRO_BANDWIDTH`）| `BSP/Src/bsp_imu.c` `bmi088_init()` |
 | ~~**蜂鸣器 PWM 频率**（PSC / ARR）~~ | ~~CubeMX（TIM12）；`BSP/Inc/bsp_buzzer.h` 的 `BSP_BUZZER_MAX_DUTY` 对应 ARR~~ |
-| **蜂鸣器提示音占空比 / 时长** | `App/Src/app_params.c` 的 `app_reply()` 里 `bsp_buzzer_beep(500, 200)` |
-| **WS2812 帧长** `SPI6_TX_SIZE` | `BSP/Inc/bsp_dma.h` |
+| **蜂鸣器提示音占空比 / 时长** | `BSP/Inc/bsp_config.h`：`BUZZER_BEEP_DUTY` / `BUZZER_BEEP_MS` |
+| **WS2812 帧长** `SPI6_TX_SIZE` | `BSP/Inc/bsp_config.h` |
 | **DMA 缓冲区**（`uart1_rx_buf` / `uart1_tx_buf` / `spi6_tx_buf`）| `BSP/Src/bsp_dma.c`（段 `.dma_buffers` → RAM_D1、`.dma_buffers_d3` → RAM_D3）|
 | ~~**USART 波特率/位数/校验**~~ | ~~CubeMX（`asdfghjk.ioc` → `Core/Src/usart.c`）~~ |
 | ~~**OCTOSPI2 时钟分频 / 采样相位**~~ | ~~CubeMX（`asdfghjk.ioc`）或 `Core/Src/octospi.c`~~ |
@@ -309,7 +312,7 @@ del kd            → OK del kd
 default           → OK default
 ```
 
-**提示音**：`app_reply()` 里判断回复以 `OK` 开头 → `bsp_buzzer_beep(500, 200)`（响 0.2s）。
+**提示音**：`app_reply()` 里判断回复以 `OK` 开头 → `bsp_buzzer_beep(BUZZER_BEEP_DUTY, BUZZER_BEEP_MS)`（占空比/时长在 `bsp_config.h`）。
 
 **上电加载**：`v_taskspi2` 里 `easyflash_init()` 后调 `app_params_load()`，把 ENV 里存的值读进 `speed_pid/angle_pid`。
 
