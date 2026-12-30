@@ -23,6 +23,7 @@
 #include "bsp_uart_msg.h"
 #include "bsp_uart.h"
 #include "bsp_imu.h"
+#include "bsp_led.h"
 #include "bsp_can.h"
 #include "motor.h"
 #include "pid.h"
@@ -241,7 +242,7 @@ static  void vtaskusart1_rx_task(void *argument)
         if (xQueueSend(usart_tx_t_queue,&msg,0) == pdPASS) AGL_flag = 1;
       }
 
-      vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(1));   /* 严格 1ms 周期 → ≈1000Hz */
+      vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(1));
     }
   }
   /////////////////////////////////////////////////////////////////////////////////
@@ -249,16 +250,10 @@ static  void vtaskusart1_rx_task(void *argument)
   {
     (void)argument;
 
-    /* 新灯到了以后在这里写：
-       · 填 spi6_color
-       · 调编码函数生成 spi6_tx_buf[9]
-       · HAL_SPI_Transmit_DMA(&hspi6, spi6_tx_buf, 9)
-       · osDelay(500) 作为复位时间
-    */
-
     for (;;)
     {
-      osDelay(500);       /* 空任务也要有阻塞点，否则独占总 CPU */
+      //bsp_led_set(0xFF, 0xFF, 0xFF);//反汇编之后还没试过,我灯寄了
+      osDelay(500);
     }
   }
   /////////////////////////////////////////////////////////////////////////////////

@@ -50,6 +50,7 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     BSP/Src/bsp_can.c
     BSP/Src/bsp_dma.c
     BSP/Src/bsp_imu.c
+    BSP/Src/bsp_led.c
     BSP/Src/bsp_uart.c
     BSP/Src/bsp_uart_msg.c
     Devices/Src/motor.c
