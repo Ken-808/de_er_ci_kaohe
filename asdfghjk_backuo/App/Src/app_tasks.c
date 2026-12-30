@@ -142,14 +142,14 @@ static  void vtaskusart1_rx_task(void *argument)
 
       /* ---------------- 遥控器 ---------------- */
       rc_check_timeout(&rc);
-      if (rc.online)
+      if (rc.online && rc.s1 == 2)              /* 拨杆使能：s1 拨到下（2）才算目标 */
       {
         float s = rc_stick(rc.ch[3]);           /* 左摇杆竖直 → -1~+1（rc_stick 里已含死区） */
         SHUZI = (int)(s * RC_STICK_MAX_RPM);    /* 满杆 = RC_STICK_MAX_RPM（定义在 rc.h） */
       }
       else
       {
-        SHUZI = 0;                              /* 断联 → 目标 0 */
+        SHUZI = 0;                              /* 断联 / 未使能 → 目标 0 */
       }
 
       if (rc_flag == 0)                         /* 每 20ms 打印一行 */
@@ -174,23 +174,36 @@ static  void vtaskusart1_rx_task(void *argument)
     {
       int16_t cmd = 0;
 
-      if (motor1.online)
-      {///////这是演示的,要用什么直接改SHUZI为想要的,默认是左摇杆,加电机直接if(motor2.online)
-        /* 按键按住 = 速度环：目标 SHUZI(rpm)，反馈 motor1.speed(rpm)，1ms 周期 */
-        if (SWITCHMODE() == GPIO_PIN_RESET)
-        {
-          cmd = Calc_SpeedPID(&speed_pid, (float)SHUZI ,(float)motor1.speed, 0.001f);
+      /* 拨杆使能：左拨杆 s1 拨到下（2）才使能电机；其他档位不使能 */
+      if (rc.s1 == 2)
+      {
+        if (motor1.online)
+        {///////这是演示的,要用什么直接改SHUZI为想要的,默认是左摇杆,加电机直接if(motor2.online)
+          /* 按键按住 = 速度环：目标 SHUZI(rpm)，反馈 motor1.speed(rpm)，1ms 周期 */
+          if (SWITCHMODE() == GPIO_PIN_RESET)
+          {
+            cmd = Calc_SpeedPID(&speed_pid, (float)SHUZI ,(float)motor1.speed, 0.001f);
+          }
+          /* 按键松开 = 角度环（位置闭环）：目标角 shuzi(度)，反馈电机机械角(0~8191→0~360°)，
+             微分用电机角速度（rpm→°/s） */
+          else
+          {
+            float angle_deg = (float)motor1.angle * (360.0f / 8192.0f);
+            cmd = Calc_AnglePID(&angle_pid, (float)SHUZI, angle_deg,
+                                (float)motor1.speed * 6.0f, 0.001f);
+          }
         }
-        /* 按键松开 = 角度环（位置闭环）：目标角 shuzi(度)，反馈电机机械角(0~8191→0~360°)，
-           微分用电机角速度（rpm→°/s） */
-        else
-        {
-          float angle_deg = (float)motor1.angle * (360.0f / 8192.0f);
-          cmd = Calc_AnglePID(&angle_pid, (float)SHUZI, angle_deg,
-                              (float)motor1.speed * 6.0f, 0.001f);
-        }
+        /* 电机离线 → cmd 保持 0，不给电流 */
       }
-      /* 电机离线 → cmd 保持 0，不给电流 */
+      else
+      {
+        /* 没使能：清掉残留的目标值 / PID 积分，防止一使能直接起飞 */
+        SHUZI = 0;                /* 遥控器目标 */
+        shuzi = 0;                /* 串口目标（老格式） */
+        cmd   = 0;
+        speed_pid.leiji = 0.0f;
+        angle_pid.leiji = 0.0f;
+      }
 
       motor_send_current(&motor1, cmd);   /* 用 motor1 自己的 ctrl_id / slot 发电流 */
 
