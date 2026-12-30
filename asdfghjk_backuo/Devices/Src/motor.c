@@ -12,6 +12,7 @@
 #include "motor.h"
 #include "bsp_can.h"
 #include "fdcan.h"
+#include "bsp_config.h"    /* MOTOR_OFFLINE_MS */
 
 /* 收到该电机的反馈帧时被调用（★ 中断上下文，只搬数据） */
 static void motor_on_feedback(void *ctx, uint32_t id,
@@ -42,7 +43,7 @@ bool motor_init(motor_t *m, FDCAN_HandleTypeDef *hfdcan, uint32_t ctrl_id, uint3
 
 void motor_check_timeout(motor_t *m)
 {
-    if (m->online && (HAL_GetTick() - m->last_rx_ms) > 100)
+    if (m->online && (HAL_GetTick() - m->last_rx_ms) > MOTOR_OFFLINE_MS)
     {
         m->online = false;
     }

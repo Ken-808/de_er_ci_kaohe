@@ -39,9 +39,17 @@
 #define BUZZER_BEEP_DUTY        500     /* 占空比（0~999，对应 TIM12 ARR=999） */
 #define BUZZER_BEEP_MS          200     /* 响的时长（毫秒） */
 
-/* ==================== 摇杆参数（死区 / 满杆转速） ==================== */
-/* 这两项不在这里，在 Devices/Inc/rc.h：
-   · RC_STICK_DEADZONE —— 中位死区（|v| < 该值 → 0），在 rc_stick() 里处理
-   · RC_STICK_MAX_RPM  —— 满杆对应的目标转速（rpm，SHUZI = s * 该值） */
+/* ==================== 遥控器参数 ==================== */
+#define RC_STICK_DEADZONE       0.05f   /* 摇杆中位死区：|v| < 该值 → 0（rc_stick() 里处理）*/
+#define RC_STICK_MAX_RPM        300.0f  /* 满杆对应的目标转速（rpm，SHUZI = s * 该值）*/
+#define RC_OFFLINE_MS           100     /* 超过这么久没收到 DBUS 帧 → online = false */
+
+/* ==================== 电机 ==================== */
+#define MOTOR_OFFLINE_MS        100     /* 超过这么久没收到反馈 → online = false */
+
+/* ==================== 姿态解算（ins） ==================== */
+#define INS_KP                  0.8f    /* Mahony 加速度计比例增益（越大收敛越快、越受振动影响）*/
+#define INS_GYRO_ACC_LPF        0.3f    /* 角加速度低通系数（0~1）*/
+#define INS_CALI_MS             2000    /* 上电静止校准时长（毫秒）*/
 
 #endif /* CONFIG_H */

@@ -98,9 +98,12 @@ openocd -f stlink.cfg -c "program build/Debug/asdfghjk.elf verify reset exit"
 
 ---
 
-## 四、★ 可自定义的参数 / 宏定义位置
+## 四、★ 可自定义的参数（用户只需要打开两个文件）
 
-### 4.1 全局配置 —— `BSP/Inc/bsp_config.h`
+> 日常调参只碰这两个文件：**`BSP/Inc/bsp_config.h`**（所有可调宏）和
+> **`App/Src/app_tasks.c`**（PID 参数、电机 ID、任务等）。
+
+### 4.1 `BSP/Inc/bsp_config.h` —— 可调宏（全部在这里）
 
 | 宏 | 当前值 | 说明 |
 |---|---|---|
@@ -114,15 +117,15 @@ openocd -f stlink.cfg -c "program build/Debug/asdfghjk.elf verify reset exit"
 | `SPI6_TX_SIZE` | `9` | WS2812 一帧字节数（`spi6_tx_buf` 大小）|
 | `BUZZER_BEEP_DUTY` | `500` | OK 回复的蜂鸣器提示音占空比（0~999，对应 TIM12 ARR）|
 | `BUZZER_BEEP_MS` | `200` | OK 回复的蜂鸣器提示音时长（毫秒）|
-
-### 4.2 遥控器参数 —— `Devices/Inc/rc.h`
-
-| 宏 | 当前值 | 说明 |
-|---|---|---|
 | `RC_STICK_DEADZONE` | `0.05f` | 摇杆中位死区（`rc_stick()` 里处理）|
 | `RC_STICK_MAX_RPM` | `300.0f` | 满杆对应的目标转速 rpm（`SHUZI = s * 该值`）|
+| `RC_OFFLINE_MS` | `100` | 遥控器多少 ms 没帧判离线 |
+| `MOTOR_OFFLINE_MS` | `100` | 电机反馈多少 ms 没帧判离线 |
+| `INS_KP` | `0.8f` | Mahony 加速度计比例增益 |
+| `INS_GYRO_ACC_LPF` | `0.3f` | 角加速度低通系数（0~1）|
+| `INS_CALI_MS` | `2000` | 上电静止校准时长（毫秒）|
 
-### 4.3 应用层 —— `App/Src/app_tasks.c`
+### 4.2 `App/Src/app_tasks.c` —— PID 默认值 / 电机 / 任务
 
 | 想改什么 | 位置 |
 |---|---|
@@ -132,40 +135,20 @@ openocd -f stlink.cfg -c "program build/Debug/asdfghjk.elf verify reset exit"
 | **任务栈 / 优先级** | `app_rtos_init()` 的 `xTaskCreate(...)` |
 | **速度环 / 位置环切换** | `v_taskcan_tx()` 的 `SWITCHMODE()` 判断 |
 
-### 4.4 设备驱动
-
-| 想改什么 | 位置 |
-|---|---|
-| **Mahony 增益** `INS_KP`、角加速度低通 `INS_GYRO_ACC_LPF` | `Devices/Src/ins.c` 顶部 `#define` |
-| **上电校准时长** `CALI_MS`（默认 2000ms）| `Devices/Src/ins.c` `ins_calibrate()` 内 |
-| **遥控器超时判据**（默认 100ms）| `Devices/Src/rc.c` `rc_check_timeout()` |
-| **电机反馈超时判据**（默认 100ms）| `Devices/Src/motor.c` `motor_check_timeout()` |
-
-### 4.5 外设 / 板级
+### 4.3 进阶（一般不常改，知道在哪就行）
 
 | 想改什么 | 位置 |
 |---|---|
 | **BMI088 量程 / ODR / 带宽**（`ACC_RANGE` / `ACC_CONF` / `GYRO_RANGE` / `GYRO_BANDWIDTH`）| `BSP/Src/bsp_imu.c` `bmi088_init()` |
-| ~~**蜂鸣器 PWM 频率**（PSC / ARR）~~ | ~~CubeMX（TIM12）；`BSP/Inc/bsp_buzzer.h` 的 `BSP_BUZZER_MAX_DUTY` 对应 ARR~~ |
-| **蜂鸣器提示音占空比 / 时长** | `BSP/Inc/bsp_config.h`：`BUZZER_BEEP_DUTY` / `BUZZER_BEEP_MS` |
-| **WS2812 帧长** `SPI6_TX_SIZE` | `BSP/Inc/bsp_config.h` |
 | **DMA 缓冲区**（`uart1_rx_buf` / `uart1_tx_buf` / `spi6_tx_buf`）| `BSP/Src/bsp_dma.c`（段 `.dma_buffers` → RAM_D1、`.dma_buffers_d3` → RAM_D3）|
+| **EasyFlash 配置**（`EF_ERASE_MIN_SIZE` / `EF_WRITE_GRAN` / `EF_START_ADDR` / `ENV_AREA_SIZE`）| `Middlewares/Third_Party/EasyFlash/inc/ef_cfg.h` |
+| **EasyFlash 默认参数**（`default_env_set`，**不能为空**）| `Middlewares/Third_Party/EasyFlash/port/ef_port.c` |
+| **可管的 PID 参数表**（`param_table[]`）| `App/Src/app_params.c` |
+| ~~**蜂鸣器 PWM 频率**（PSC / ARR）~~ | ~~CubeMX（TIM12）；`BSP/Inc/bsp_buzzer.h` 的 `BSP_BUZZER_MAX_DUTY` 对应 ARR~~ |
 | ~~**USART 波特率/位数/校验**~~ | ~~CubeMX（`asdfghjk.ioc` → `Core/Src/usart.c`）~~ |
 | ~~**OCTOSPI2 时钟分频 / 采样相位**~~ | ~~CubeMX（`asdfghjk.ioc`）或 `Core/Src/octospi.c`~~ |
 | ~~**FreeRTOS 堆大小 / 优先级**~~ | ~~CubeMX（`FreeRTOS → Config parameters → TOTAL_HEAP_SIZE`）→ `FreeRTOSConfig.h`~~ |
 | ~~**HAL 回调注册开关**~~ | ~~`Core/Inc/stm32h7xx_hal_conf.h`：`USE_HAL_UART_REGISTER_CALLBACKS 1U`~~ |
-
-### 4.6 EasyFlash 配置
-
-| 宏 | 文件 | 当前值 |
-|---|---|---|
-| `EF_USING_ENV` | `Middlewares/Third_Party/EasyFlash/inc/ef_cfg.h` | 定义（NG 模式）|
-| `EF_ERASE_MIN_SIZE` | 同上 | `4096`（W25Q64 扇区）|
-| `EF_WRITE_GRAN` | 同上 | `1`（NOR flash）|
-| `EF_START_ADDR` | 同上 | `0x000000` |
-| `ENV_AREA_SIZE` | 同上 | `0x8000`（32 KB = 8 个扇区，至少 2 个）|
-| `default_env_set` | `port/ef_port.c` | 只有 `{"boot","1"}` —— **不能为空**（首次上电会走默认参数，空数组会 `EF_ASSERT` 卡住）|
-| **可管的 PID 参数表** | `App/Src/app_params.c` 的 `param_table[]` | kp / ki / kd / akp / aki / akd |
 
 ---
 

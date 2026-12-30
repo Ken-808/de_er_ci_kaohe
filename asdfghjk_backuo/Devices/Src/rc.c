@@ -47,10 +47,10 @@ void rc_on_rx(void)
     HAL_UART_Receive_IT(&huart5, rc_buf, sizeof(rc_buf));   /* 续收下一帧 */
 }
 
-/* 超过 100ms 没收到帧 → online = false（断联） */
+/* 超过 RC_OFFLINE_MS 没收到帧 → online = false（断联） */
 void rc_check_timeout(rc_t *r)
 {
-    if (r->online && (HAL_GetTick() - r->last_rx_ms) > 100)
+    if (r->online && (HAL_GetTick() - r->last_rx_ms) > RC_OFFLINE_MS)
         r->online = false;
 }
 

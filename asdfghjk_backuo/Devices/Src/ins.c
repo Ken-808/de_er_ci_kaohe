@@ -11,11 +11,10 @@
 
 #include "main.h"
 #include "bsp_imu.h"
+#include "bsp_config.h"         /* INS_KP / INS_GYRO_ACC_LPF / INS_CALI_MS */
 #include "cmsis_os2.h"          /* osDelay（校准循环里让出 CPU） */
 
-// 滤波参数
-#define INS_KP           0.8f           // 加速度计比例增益（越大收敛越快、越受振动影响）
-#define INS_GYRO_ACC_LPF 0.3f           // 角加速度低通系数（0~1）
+// 角度单位换算（内部常量，不是可调参数）
 #define RAD2DEG          57.2957795f    // 弧度转角度
 #define DEG2RAD          0.0174532925f  // 角度转弧度
 
@@ -45,7 +44,7 @@ void ins_init(void) {
 
 /* ==================== 上电校准：静止 2s 测陀螺零偏 + 重力初始化姿态 ==================== */
 void ins_calibrate(void) {
-    const uint32_t CALI_MS = 2000;
+    const uint32_t CALI_MS = INS_CALI_MS;
     uint32_t t0 = HAL_GetTick();
     uint32_t cnt = 0;
     float sum_g[3] = {0, 0, 0};
