@@ -48,15 +48,22 @@ target_link_directories(${CMAKE_PROJECT_NAME} PRIVATE
 # Add sources to executable
 target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     BSP/Src/bsp_can.c
+    BSP/Src/bsp_buzzer.c
     BSP/Src/bsp_dma.c
     BSP/Src/bsp_imu.c
     BSP/Src/bsp_led.c
     BSP/Src/bsp_uart.c
     BSP/Src/bsp_uart_msg.c
+    BSP/Src/bsp_w25q64.c
     Devices/Src/motor.c
     Devices/Src/rc.c
     Devices/Src/ins.c
     App/Src/app_tasks.c
+    App/Src/app_params.c
+    Middlewares/Third_Party/EasyFlash/src/easyflash.c
+    Middlewares/Third_Party/EasyFlash/src/ef_env.c
+    Middlewares/Third_Party/EasyFlash/src/ef_utils.c
+    Middlewares/Third_Party/EasyFlash/port/ef_port.c
 )
 
 # Add include paths
@@ -64,6 +71,7 @@ target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE
     BSP/Inc
     App/Inc
     Devices/Inc
+    Middlewares/Third_Party/EasyFlash/inc
 )
 
 # Add project symbols (macros)

@@ -16,6 +16,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+#include "app_params.h"
 #include "usart.h"
 #include "fdcan.h"
 #include "bsp_config.h"
@@ -24,6 +25,7 @@
 #include "bsp_uart.h"
 #include "bsp_imu.h"
 #include "bsp_led.h"
+#include "easyflash.h"
 #include "bsp_can.h"
 #include "motor.h"
 #include "pid.h"
@@ -48,9 +50,9 @@ static QueueHandle_t usart_tx_t_queue = NULL;
 
 /* 每轮打印的"放行标志"：0 = 可以发（真），1 = 本轮已发（假）—— 取值约定和 _088_ok 一致 */
 static volatile uint8_t AGL_flag = 0;
-static volatile uint8_t ACC_flag = 0;
+static volatile uint8_t ACC_flag = 0;//这俩让我给全整一行了,后面算出欧拉角了之后甚至这俩已经不显示了
 static volatile uint8_t m1_flag  = 0;
-static volatile uint8_t m2_flag  = 0;
+static volatile uint8_t m2_flag  = 0;//没第二个电机,有了就直接在打印后面加就行,对了,打印有返回值,直接当条件
 static volatile uint8_t rc_flag  = 0;
 /* ==================== 任务函数声明 ==================== */
 static void vtaskusart1_rx_task(void *argument);
@@ -88,6 +90,8 @@ void app_rtos_init(void)
     usart_tx_t_queue = xQueueCreate(UART1_TX_QUEUE_DEPTH, sizeof(usart_tx_t));   /* 串口发送队列（深度见 bsp_config.h） */
     if (usart_tx_t_queue == NULL) { for (;;) { } }            /* 创建失败就死机，方便调试 */
 
+    app_params_init(&speed_pid, &angle_pid, usart_tx_t_queue);   /* 7.5 串口参数管理：注册 PID 参数 + 回复队列 */
+
     BaseType_t ok1 = xTaskCreate(vtaskusart1_rx_task, "usart1_rx", 128,  NULL, 2, &htaskusart1_rx);
     BaseType_t ok2 = xTaskCreate(v_taskcan_tx,        "can_tx",    1280, NULL, 3, &h_taskcan_tx);
     BaseType_t ok3 = xTaskCreate(v_taskcan_rx,        "can_rx",    280,  NULL, 4, &h_taskcan_rx);
@@ -97,8 +101,8 @@ void app_rtos_init(void)
 
     if (ok1 != pdPASS || ok2 != pdPASS || ok3 != pdPASS ||
         ok4 != pdPASS || ok5 != pdPASS || ok6 != pdPASS)
-    {                                                          /* 任一任务创建失败 → 闪灯报警 */
-        for (;;) { HAL_GPIO_TogglePin(GPIOA, GPIO_PIN_0); osDelay(100); }
+    {                                                          /* //加新任务就加一个ok,任一任务创建失败 → 闪灯报警 */
+        for (;;) { HAL_GPIO_TogglePin(GPIOA, GPIO_PIN_0); osDelay(100); }//我板载led寄了
     }
 }
 
@@ -112,9 +116,7 @@ static  void vtaskusart1_rx_task(void *argument)
     if (done == 1)
     {
       done = 0;
-      shuzi = atoi((char *)&receive[2]);   //所有shuzi都可替换为SHUZI
-
-
+      app_cmd_handle((char *)receive);
     }
 
     osDelay(3);
@@ -125,12 +127,6 @@ static  void vtaskusart1_rx_task(void *argument)
   {
     (void)argument;
 
-
-
-
-
-
- 
     for (;;)
     {
       motor_check_timeout(&motor2);
@@ -179,7 +175,7 @@ static  void vtaskusart1_rx_task(void *argument)
       int16_t cmd = 0;
 
       if (motor1.online)
-      {
+      {///////这是演示的,要用什么直接改SHUZI为想要的,默认是左摇杆,加电机直接if(motor2.online)
         /* 按键按住 = 速度环：目标 SHUZI(rpm)，反馈 motor1.speed(rpm)，1ms 周期 */
         if (SWITCHMODE() == GPIO_PIN_RESET)
         {
@@ -205,6 +201,10 @@ static  void vtaskusart1_rx_task(void *argument)
   static  void v_taskspi2(void *argument)
   {
     (void)argument;
+
+
+    easyflash_init();
+    app_params_load();          /* 7.5：把 ENV 里存的 PID 参数读回运行时 */
 
     /* 初始化 BMI088（用 osDelay，必须在任务里调；失败就打印原因后停住） */
     {
@@ -269,13 +269,13 @@ static  void vtaskusart1_rx_task(void *argument)
       {
         
         if (uxQueueMessagesWaiting(usart_tx_t_queue) == 0 &&
-            huart1.gState == HAL_UART_STATE_READY &&
+            bsp_uart_tx_ready() &&
             (xTaskGetTickCount() - last_reset) >= pdMS_TO_TICKS(20)&&asdfghjk==1)
         {
         // AGL_flag = 0;          /* 0 = 可以发（真） */
-         // ACC_flag = 0;
-         m1_flag = 0;
-          //rc_flag = 0;
+         //ACC_flag = 0;
+        // m1_flag = 0;
+         // rc_flag = 0;
           last_reset = xTaskGetTickCount();
         }
         osDelay(1);          /* 队列空 或 上一次 DMA 还没发完 → 让出 CPU 1ms */

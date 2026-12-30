@@ -23,6 +23,7 @@
 #include "dma.h"
 #include "fdcan.h"
 #include "i2c.h"
+#include "octospi.h"
 #include "spi.h"
 #include "tim.h"
 #include "usart.h"
@@ -113,14 +114,14 @@ int main(void)
   MX_SPI2_Init();
   MX_SPI6_Init();
   MX_USART1_UART_Init();
-  MX_USART2_UART_Init();
   MX_TIM6_Init();
   MX_UART5_Init();
   MX_TIM12_Init();
+  MX_OCTOSPI2_Init();
   /* USER CODE BEGIN 2 */
   if (!bsp_can_init(&hfdcan1)) Error_Handler();     /* 过滤器 + 启动 + 接收中断，在 BSP/Src/bsp_can.c */
     HAL_TIM_PWM_Start(&htim12, TIM_CHANNEL_2);
-  bsp_uart_init();                          /* 启动 USART1 中断接收（每收 1 字节续 1 次） */
+  bsp_uart_init(&huart1);    //可以加               /* 启动 USART1 中断接收（每收 1 字节续 1 次） */
   rc_init();                                /* 启动 UART5 DBUS 接收（18 字节一帧） */
   /* USER CODE END 2 */
 
