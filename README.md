@@ -184,6 +184,8 @@ xQueueSend(usart_tx_t_queue, &msg, 0);
 ### 5.2 遥控器（DR16 / DBUS，UART5）
 
 - UART5：**100000 8E1**（CubeMX 里是 9bit + even + 1 stop），18 字节/14ms
+- **接收用“空闲接收”对齐帧边界**（`HAL_UARTEx_ReceiveToIdle_IT` + `HAL_UART_RegisterRxEventCallback`）：
+  帧间有 ~12ms 空闲，只有恰好收到 18 字节才当完整帧解析（起手不对齐的半个帧会被丢掉重收）
 - 用法：
 
 ```c

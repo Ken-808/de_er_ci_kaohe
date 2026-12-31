@@ -9,26 +9,34 @@
 
 #include "rc.h"
 #include "usart.h"              /* huart5 */
-#include "main.h"               /* HAL_GetTick / HAL_UART_Receive_IT */
+#include "main.h"               /* HAL_GetTick / HAL_UARTEx_ReceiveToIdle_IT */
 
 rc_t rc;
 
 static uint8_t rc_buf[18];      /* DBUS 一帧 */
 
-/* UART5 自己的接收完成回调（按串口注册，不再抢全局 HAL_UART_RxCpltCallback） */
-static void rc_rx_cplt(UART_HandleTypeDef *huart)
+/* UART5 接收事件回调（空闲或收满都会进来），Size = 这次实际收到多少字节。
+   用“空闲接收”来对齐帧边界：DBUS 一帧 18 字节、帧间有 ~12ms 空闲；
+   只有恰好 18 字节才认为是完整帧，其它（起手没对齐/错位）直接丢掉重收。 */
+static void rc_rx_event(UART_HandleTypeDef *huart, uint16_t Size)
 {
     (void)huart;
-    rc_on_rx();
+
+    if (Size == sizeof(rc_buf))
+    {
+        rc_on_rx();
+    }
+    /* 不管收了多少，都重新开接收（上一帧已经在空闲处结束了） */
+    HAL_UARTEx_ReceiveToIdle_IT(&huart5, rc_buf, sizeof(rc_buf));
 }
 
 void rc_init(void)
 {
-    HAL_UART_RegisterCallback(&huart5, HAL_UART_RX_COMPLETE_CB_ID, rc_rx_cplt);
-    HAL_UART_Receive_IT(&huart5, rc_buf, sizeof(rc_buf));
+    HAL_UART_RegisterRxEventCallback(&huart5, rc_rx_event);
+    HAL_UARTEx_ReceiveToIdle_IT(&huart5, rc_buf, sizeof(rc_buf));
 }
 
-/* 收满 18 字节 → 解析 + 时间戳 + 续收 */
+/* 解析一帧（18 字节）→ 通道/拨杆 + 时间戳 + online */
 void rc_on_rx(void)
 {
     const uint8_t *d = rc_buf;
@@ -43,8 +51,6 @@ void rc_on_rx(void)
 
     rc.last_rx_ms = HAL_GetTick();
     rc.online     = true;
-
-    HAL_UART_Receive_IT(&huart5, rc_buf, sizeof(rc_buf));   /* 续收下一帧 */
 }
 
 /* 超过 RC_OFFLINE_MS 没收到帧 → online = false（断联） */
