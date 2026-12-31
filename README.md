@@ -405,14 +405,7 @@ int bsp_w25q64_erase(addr, len);            /* 按扇区循环 */
 > 目标：照着现有 motor1 / motor2 的写法，把第 3 台 GM6020 接进来（下面以“挂在 CAN1、ID = 2”为例）。
 > 现状：motor1 = CAN1 + ID7（0x20B）、motor2 = CAN2 + ID1（0x205），每台一套独立 PID，共用目标 `SHUZI`。
 
-### 步骤 1：硬件与 ID
-
-- 接哪一路 CAN：**CAN1 = PD0/PD1**、**CAN2 = PB5/PB6**（CAN3 = PD12/PD13，见步骤 2）
-- 电机 ID 拨码选一个**该总线上没被占用的 ID**（同一路 CAN 不能重号）
-  - 反馈 ID = `0x204 + ID`；控制帧/槽位由 `motor_resolve()` 算（ID1~4 → 0x1FE 槽 0~3；ID5~7 → 0x2FE 槽 0~2）
-- 24V 供电（走板载可控 XT30 的话要 PC13/PC14 拉高）、CAN_H/L 别接反、GND 共地、120Ω 终端
-
-### 步骤 2：只在“要新开一路 CAN”时才做（例：FDCAN3）
+### 步骤 1：只在“要新开一路 CAN”时才做（例：FDCAN3）
 
 CubeMX：
 
@@ -428,14 +421,14 @@ CubeMX：
 
 > 新电机挂在**已有**的 CAN1 / CAN2 上 → 这一步跳过。
 
-### 步骤 3：`BSP/Inc/bsp_config.h` 加两个宏
+### 步骤 2：`BSP/Inc/bsp_config.h` 加两个宏
 
 ```c
 #define MOTOR3_MODEL            MOTOR_MODEL_GM6020
 #define MOTOR3_ID               2       /* GM6020 的 ID（1~7）→ 反馈 0x206、控制 0x1FE 第 2 槽 */
 ```
 
-### 步骤 4：`App/Src/app_tasks.c` 加电机对象
+### 步骤 3：`App/Src/app_tasks.c` 加电机对象
 
 ```c
 static motor_t motor3;                  /* 挨着 motor1/motor2 写 */
@@ -449,7 +442,7 @@ static motor_t motor3;                  /* 挨着 motor1/motor2 写 */
 
 > ⚠️ `motor_init` 内部会注册 `(hfdcan, 0x204+ID)` 路由；**同一路 CAN 上同 ID 会注册失败返回 false → 进 `for(;;)` 卡住**（怀疑卡死先查 ID 是否重复）。
 
-### 步骤 5：复制一份 PID（每台电机必须有**自己的** PID 对象）
+### 步骤 4：复制一份 PID（每台电机必须有**自己的** PID 对象）
 
 1) 声明（挨着 `speed_pid2 / angle_pid2`）：
 
@@ -465,7 +458,7 @@ static pid_t speed_pid3, angle_pid3;
 ```
 
 > 必须放在这里：此时 `speed_pid/angle_pid` 装的是代码默认值。
-> 之后 `v_taskspi2` 里的 `app_params_load()` 只会用 ENV 覆盖 motor1 的 PID，不会动 motor3 的（想让它也受串口调参 → 见步骤 8）。
+> 之后 `v_taskspi2` 里的 `app_params_load()` 只会用 ENV 覆盖 motor1 的 PID，不会动 motor3 的（想让它也受串口调参 → 见步骤 7）。
 
 3) `v_taskcan_tx()` 里照 motor1/motor2 复制一份控制：
 
@@ -497,7 +490,7 @@ static pid_t speed_pid3, angle_pid3;
       motor_send_current(&motor3, cmd3);      /* 发电流 */
 ```
 
-### 步骤 6：反馈超时与 `M3:` 打印（`v_taskcan_rx`）
+### 步骤 5：反馈超时与 `M3:` 打印（`v_taskcan_rx`）
 
 1) 加一个标志：`static volatile uint8_t m3_flag = 0;`
 2) `v_taskcan_rx()` 的循环开头加超时检测：`motor_check_timeout(&motor3);`
@@ -519,13 +512,13 @@ static pid_t speed_pid3, angle_pid3;
 
 4) `v_usart1_tx_task()` 里每 20ms 复位标志的地方加 `m3_flag = 0;`
 
-### 步骤 7：编译、烧录、验证
+### 步骤 6：编译、烧录、验证
 
 - 上电看串口有没有 `M3:<角度>,<转速>,<电流>,<温度>` → 有 = 上线了
 - `s1` 拨到下（`si=2`）→ 推左摇杆 → 新电机跟着 `SHUZI` 转
 - 没有 `M3:` 就按 5.3 的思路查：ID 拨码 vs `MOTOR3_ID`、总线对不对、供电/线/终端
 
-### 步骤 8（可选）：让第 3 套 PID 也能被 7.5 串口参数管理
+### 步骤 7（可选）：让第 3 套 PID 也能被 7.5 串口参数管理
 
 现在 `app_params.c` 的 `param_table[]` 只注册了 **motor1** 那一套（`app_params_init(&speed_pid, &angle_pid, ...)`）。要给 motor3 也加：
 
