@@ -42,8 +42,10 @@ static TaskHandle_t h_usart1_tx = NULL;
 //电机加这里//还要在can rx里加超市检测//chuanko要加标识不然会爆
 static motor_t motor1;
 static motor_t motor2;
-static pid_t   speed_pid;        /* 速度环 PID */
-static pid_t   angle_pid;        /* 角度环 PID（考古第一轮考核的角度 PID）*/
+static pid_t   speed_pid;        /* 速度环 PID（motor1） */
+static pid_t   angle_pid;        /* 角度环 PID（motor1） */
+static pid_t   speed_pid2;       /* 2 号电机的速度环 PID（独立对象，和 motor1 互不干扰） */
+static pid_t   angle_pid2;       /* 2 号电机的角度环 PID（独立对象） */
 int            SHUZI = 0;        /* 遥控器给的目标转速（rpm） */
 /* ==================== 串口发送队列 ==================== */
 static QueueHandle_t usart_tx_t_queue = NULL;
@@ -64,8 +66,8 @@ static void v_usart1_tx_task(void *argument);
 
 void app_rtos_init(void)
 {
-  if (!motor_init(&motor1, &hfdcan1, MOTOR1_ID, MOTOR1_MODEL)) { for (;;) { } }   /* 1 号电机：CAN1，型号/ID 见 bsp_config.h */
-  if (!motor_init(&motor2, &hfdcan2, MOTOR2_ID, MOTOR2_MODEL)) { for (;;) { } }   /* 2 号电机：CAN2（想放回 CAN1 就改回 &hfdcan1） */
+  if (!motor_init(&motor1, &hfdcan1, MOTOR1_ID, MOTOR1_MODEL)) { for (;;) { } }   /* 1 号电机：CAN1（反馈 0x20B），型号/ID 见 bsp_config.h */
+  if (!motor_init(&motor2, &hfdcan2, MOTOR2_ID, MOTOR2_MODEL)) { for (;;) { } }   /* 2 号电机：CAN2（想换回来就对调两行） */
 
   /* 速度环 PID 参数（目标/反馈都是 rpm，输出是电流指令 ±16384） */
   speed_pid.Kp         = 5.0f;
@@ -86,6 +88,10 @@ void app_rtos_init(void)
   angle_pid.leiji      = 0.0f;
   angle_pid.error      = 0.0f;
   angle_pid.angle      = 0.0f;
+
+  /* 2 号电机的 PID：初值照抄 1 号（结构体赋值 = 各自独立的一份） */
+  speed_pid2 = speed_pid;
+  angle_pid2 = angle_pid;
 
     usart_tx_t_queue = xQueueCreate(UART1_TX_QUEUE_DEPTH, sizeof(usart_tx_t));   /* 串口发送队列（深度见 bsp_config.h） */
     if (usart_tx_t_queue == NULL) { for (;;) { } }            /* 创建失败就死机，方便调试 */
@@ -137,6 +143,15 @@ static  void vtaskusart1_rx_task(void *argument)
         if (m1_flag==0){
           msg.len=snprintf((char*)msg.data,UART1_TX_SIZE,"M1:%hu,%hd,%hd,%hu\n",motor1.angle,motor1.speed,motor1.current,motor1.temp);   /* FireWater 4 通道 */
           if (xQueueSend(usart_tx_t_queue,&msg,0) == pdPASS) m1_flag = 1;
+        }
+      }
+
+      if (motor2.online)
+      {
+        usart_tx_t msg;
+        if (m2_flag==0){
+          msg.len=snprintf((char*)msg.data,UART1_TX_SIZE,"M2:%hu,%hd,%hd,%hu\n",motor2.angle,motor2.speed,motor2.current,motor2.temp);   /* FireWater 4 通道 */
+          if (xQueueSend(usart_tx_t_queue,&msg,0) == pdPASS) m2_flag = 1;
         }
       }
 
@@ -195,6 +210,7 @@ static  void vtaskusart1_rx_task(void *argument)
     for (;;)
     {
       int16_t cmd = 0;
+      int16_t cmd2 = 0;
 
       /* 拨杆使能：左拨杆 s1 拨到下（2）才使能电机；其他档位不使能 */
       if (rc.s1 == 2)
@@ -216,18 +232,36 @@ static  void vtaskusart1_rx_task(void *argument)
           }
         }
         /* 电机离线 → cmd 保持 0，不给电流 */
+
+        
+        if (motor2.online)
+        {
+          if (SWITCHMODE() == GPIO_PIN_RESET)
+          {
+            cmd2 = Calc_SpeedPID(&speed_pid2, (float)SHUZI, (float)motor2.speed, 0.001f);
+          }
+          else
+          {
+            float angle_deg2 = (float)motor2.angle * (360.0f / 8192.0f);
+            cmd2 = Calc_AnglePID(&angle_pid2, (float)SHUZI, angle_deg2,
+                                 (float)motor2.speed * 6.0f, 0.001f);
+          }
+        }
       }
       else
       {
         /* 没使能：清掉残留的目标值 / PID 积分，防止一使能直接起飞 */
         SHUZI = 0;                /* 遥控器目标 */
         cmd   = 0;
-        speed_pid.leiji = 0.0f;
-        angle_pid.leiji = 0.0f;
+        cmd2  = 0;
+        speed_pid.leiji  = 0.0f;
+        angle_pid.leiji  = 0.0f;
+        speed_pid2.leiji = 0.0f;
+        angle_pid2.leiji = 0.0f;
       }
 
       motor_send_current(&motor1, cmd);   /* 用 motor1 自己的 ctrl_id / slot 发电流 */
-
+      motor_send_current(&motor2, cmd2);
       app_status_send(SHUZI, cmd);        /* 6.5 状态输出（20ms 一帧） */
 
       osDelay(1);
@@ -308,9 +342,10 @@ static  void vtaskusart1_rx_task(void *argument)
             bsp_uart_tx_ready() &&
             (xTaskGetTickCount() - last_reset) >= pdMS_TO_TICKS(20)&&asdfghjk==1)
         {
-         AGL_flag = 0;          /* 0 = 可以发（真） */
-         ACC_flag = 0;
+         //AGL_flag = 0;          /* 0 = 可以发（真） */
+         //ACC_flag = 0;
          m1_flag = 0;
+          m2_flag=0;
          rc_flag = 0;
           last_reset = xTaskGetTickCount();
         }

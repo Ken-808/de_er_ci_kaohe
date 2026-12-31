@@ -122,8 +122,8 @@ openocd -f stlink.cfg -c "program build/Debug/asdfghjk.elf verify reset exit"
 | `RC_STICK_MAX_RPM` | `300.0f` | 满杆对应的目标转速 rpm（`SHUZI = s * 该值`）|
 | `RC_OFFLINE_MS` | `100` | 遥控器多少 ms 没帧判离线 |
 | `MOTOR_OFFLINE_MS` | `100` | 电机反馈多少 ms 没帧判离线 |
-| `MOTOR1_MODEL` / `MOTOR1_ID` | `MOTOR_MODEL_GM6020` / `1` | 1 号电机：型号 + ID（→ 控制帧/反馈帧/槽位由弱函数 `motor_resolve()` 算）|
-| `MOTOR2_MODEL` / `MOTOR2_ID` | `MOTOR_MODEL_GM6020` / `2` | 2 号电机：型号 + ID |
+| `MOTOR1_MODEL` / `MOTOR1_ID` | `MOTOR_MODEL_GM6020` / `7` | 1 号电机（CAN1）：型号 + ID（→ 控制帧/反馈帧/槽位由弱函数 `motor_resolve()` 算）|
+| `MOTOR2_MODEL` / `MOTOR2_ID` | `MOTOR_MODEL_GM6020` / `1` | 2 号电机（CAN2）：型号 + ID |
 | `INS_KP` | `0.8f` | Mahony 加速度计比例增益 |
 | `INS_GYRO_ACC_LPF` | `0.3f` | 角加速度低通系数（0~1）|
 | `INS_CALI_MS` | `2000` | 上电静止校准时长（毫秒）|
@@ -132,7 +132,7 @@ openocd -f stlink.cfg -c "program build/Debug/asdfghjk.elf verify reset exit"
 
 | 想改什么 | 位置 |
 |---|---|
-| **速度环 / 角度环 PID 默认参数** | `app_rtos_init()` 里 `speed_pid.*` / `angle_pid.*` |
+| **速度环 / 角度环 PID 默认参数** | `app_rtos_init()` 里 `speed_pid.*` / `angle_pid.*`（motor1）、`speed_pid2.*` / `angle_pid2.*`（motor2，独立一份）|
 | **电机 ID / 型号**（控制帧 / 反馈帧会跟着自动变）| 见 4.1 的 `MOTORx_MODEL` / `MOTORx_ID`（在 `bsp_config.h`）|
 | **遥控器 → 目标转速映射**（用哪个通道）| `v_taskcan_rx()` 里 `rc_stick(rc.ch[3])` |
 | **任务栈 / 优先级** | `app_rtos_init()` 的 `xTaskCreate(...)` |
@@ -173,6 +173,7 @@ xQueueSend(usart_tx_t_queue, &msg, 0);
 - **当前的调试输出**（每 20ms 一次）：
   - `EUL:<roll>,<pitch>,<yaw>\n` —— 姿态角（FireWater **3 通道**）
   - `M1:<角度>,<转速>,<电流>,<温度>\n` —— 1 号电机反馈（FireWater **4 通道**）
+  - `M2:<角度>,<转速>,<电流>,<温度>\n` —— 2 号电机反馈（FireWater **4 通道**，motor2 在线时才有）
   - `rc <ch0>,<ch1>,<ch2>,<ch3> s1=<s1> s2=<s2> on=<0/1>\n` —— 遥控器一行（文本，20ms）
   - `targt=<目标速度>,spd=<实际速度>,cmd=<控制输出>,在线=<电机在线>,遥控=<遥控在线>,si=<s1>\n`
     —— **6.5 状态一行**（文本，2000ms 一帧；由 `v_taskcan_tx` 里 `app_status_send()` 发。
@@ -202,26 +203,30 @@ rc.online;     /* 100ms 没帧 → false */
 
 ### 5.3 CAN & 电机（GM6020）
 
-- **两路 CAN 都已启用**：FDCAN1（PA11/PA12）和 FDCAN2（PB12/PB13），经典帧，1Mbps。
+- **两路 CAN 都已启用**：FDCAN1（**PD0/PD1**，板载 CAN1 座）和 FDCAN2（**PB5/PB6**，板载 CAN2 座），
+  经典帧，1Mbps；两路的 `FDCAN1_IT0 / FDCAN2_IT0` 中断都已打开。
+  (`PA11/PA12` 是 USB，`PB13` 是 BMI088 的 SPI2_SCK——CubeMX 自动分配时别让 FDCAN 占上它们。)
 - `main()` 的 USER CODE 2 里对两路都调了 `bsp_can_init(&hfdcan1)` / `bsp_can_init(&hfdcan2)`（过滤 + 启动 + 开中断）。
-- 电机的 CAN 总线由 `motor_init(..., hfdcan, ...)` 的句柄决定：现在 motor1 在 CAN1、motor2 在 CAN2；
-  `bsp_can` 的路由表按 `(hfdcan, id)` 区分，两路互不干扰。再加一路 CAN 就是再加一个 `bsp_can_init(&hfdcanX)`。
-  FDCAN3 未配（在 CubeMX 里开即可）。
+- 电机的 CAN 总线由 `motor_init(..., hfdcan, ...)` 的句柄决定：现在 motor1 在 CAN1（ID7 → 反馈 `0x20B`）、
+  motor2 在 CAN2（ID1 → 反馈 `0x205`）；`bsp_can` 的路由表按 `(hfdcan, id)` 区分，两路互不干扰。
+  再加一路 CAN 就是再加一个 `bsp_can_init(&hfdcanX)`。FDCAN3 未配（在 CubeMX 里开即可）。
 - 电机对象：
 
 ```c
-static motor_t motor1;                                   /* 全局/静态 */
-motor_init(&motor1, &hfdcan1, MOTOR1_ID, MOTOR1_MODEL);  /* 型号 + ID（见 bsp_config.h）→ 自动算帧号 */
+static motor_t motor1, motor2;                            /* 全局/静态 */
+motor_init(&motor1, &hfdcan1, MOTOR1_ID, MOTOR1_MODEL);  /* CAN1 + ID7 → 控制 0x2FE 第 3 槽 / 反馈 0x20B */
+motor_init(&motor2, &hfdcan2, MOTOR2_ID, MOTOR2_MODEL);  /* CAN2 + ID1 → 控制 0x1FE 第 1 槽 / 反馈 0x205 */
 /* 反馈：motor1.angle / speed / current / temp / online / last_rx_ms */
 /* motor1.ctrl_id / fb_id / id / model / slot 也都填好了 */
 motor_check_timeout(&motor1);                            /* 1ms 任务里调 */
 motor_send_current(&motor1, cmd);                        /* 按 motor1 自己的 ctrl_id / slot 发电流 */
+motor_send_current(&motor2, cmd2);                       /* 2 号电机同理 */
 ```
 
 - **换电机 ID 只改 `bsp_config.h` 的 `MOTORx_ID`**（换型号改 `MOTORx_MODEL`）。
   对应关系由弱函数 `motor_resolve(model, id, &ctrl_id, &fb_id, &slot)` 算：
   反馈 = `0x204 + ID`；控制帧 ID1~4 → `0x1FE`（槽 0~3）、ID5~7 → `0x2FE`（槽 0~2）。
-  （仓库里 `MOTOR1_ID = 1`，即 0x1FE/0x205；本地开发时用 ID7 也只是改这个宏。）
+  （当前配置：`MOTOR1_ID = 7`（CAN1）、`MOTOR2_ID = 1`（CAN2）。电机 ID 拨码要和这两个宏一致。）
 - **换协议 / 型号**：在 `motor_model_t` 里加一项，然后**自己写一个同名 `motor_resolve()`（不加 `__weak`）**，
   它就会覆盖 `motor.c` 里的默认实现（默认实现见 `Devices/Src/motor.c`，是 `__weak` 的）。
 - **反馈帧解析**也是弱函数：`motor_parse_feedback(model, data, len, &motor)`（默认 = DJI 格式：大端 角度/转速/电流/温度）。
@@ -272,21 +277,24 @@ int16_t cmd = Calc_AnglePID(&angle_pid, target_deg, motor_angle_deg, motor_speed
 - 在 `v_taskcan_tx()` 里由板载按键 `SWITCHMODE()` 切换：
   - **按下** → 速度环：`Calc_SpeedPID(&speed_pid, SHUZI, motor1.speed, 1ms)`
   - **松开** → 位置环：目标角 `SHUZI`（度），反馈 `motor1.angle * 360/8192` 度，微分 `motor1.speed * 6`（°/s）
+- **一台电机一套 PID**：motor1 用 `speed_pid/angle_pid`、motor2 用 `speed_pid2/angle_pid2`（`app_rtos_init()` 里照抄初值，各自独立积分）；
+  两台**共用同一个目标 `SHUZI`**（左摇杆），模式切换也共用 `SWITCHMODE()`。
+  串口参数管理（5.9）目前只注册了 motor1 那一套。
 
 ### 5.7 FreeRTOS 任务
 
 | 任务 | 优先级 | 栈 | 周期 | 干什么 |
 |---|---|---|---|---|
 | `usart1_rx` | 2 | 128 | 3ms | `done` 后调 `app_cmd_handle()`（串口命令）|
-| `can_tx` | 3 | 1280 | 1ms | 速度环 / 位置环 + 发电流帧 |
-| `can_rx` | 4 | 280 | 1ms | 电机/遥控器超时检测、`SHUZI` 计算、打印 |
+| `can_tx` | 3 | 1280 | 1ms | 速度环 / 位置环（motor1、motor2 各一套 PID）+ 发电流帧 |
+| `can_rx` | 4 | 280 | 1ms | 电机/遥控器超时检测、`SHUZI` 计算、`M1:`/`M2:`/`rc` 打印 |
 | `spi6` | 5 | 280 | 500ms | LED（WS2812）—— 目前 `bsp_led_set` 被注释掉，先没点亮 |
 | `spi2` | 6 | 384 | 1ms | `easyflash_init()` + `app_params_load()` + `ins_update()` + 打印欧拉角 |
 | `usart1_tx` | 7 | 384 | 1ms | 队列取帧 → `writingdma()` DMA 发送 |
 
 ### 5.8 VOFA 数据
 
-- 串口 115200，FireWater 帧：`EUL:`（3 通道）、`M1:`（4 通道）
+- 串口 115200，FireWater 帧：`EUL:`（3 通道）、`M1:`（4 通道）、`M2:`（4 通道）
 - ⚠️ 两种帧通道数不同 + 还有文本行 → VOFA 解析会错位；建议清空缓冲后只看 `EUL`，或单独接文本调试
 
 ### 5.9 串口参数管理（7.5）

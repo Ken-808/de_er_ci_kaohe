@@ -52,9 +52,9 @@
 /* 电机定义：型号 + ID。motor_resolve() 会把它们算成 控制帧 / 反馈帧 / 槽位
    换电机只改这里（想换协议：在你自己文件里写一个同名 motor_resolve()，不加 __weak 就行）*/
 #define MOTOR1_MODEL            MOTOR_MODEL_GM6020
-#define MOTOR1_ID               1       /* GM6020 的 ID（1~7）*/
+#define MOTOR1_ID               1    /* GM6020 的 ID（1~7）*/
 #define MOTOR2_MODEL            MOTOR_MODEL_GM6020
-#define MOTOR2_ID               2       /* 2 号电机用不到就随便填 */
+#define MOTOR2_ID               7   /* 2 号电机用不到就随便填 */
 
 /* ==================== 姿态解算（ins） ==================== */
 #define INS_KP                  0.8f    /* Mahony 加速度计比例增益（越大收敛越快、越受振动影响）*/

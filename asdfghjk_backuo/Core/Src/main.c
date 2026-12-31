@@ -124,12 +124,12 @@ int main(void)
   MX_TIM12_Init();
   MX_OCTOSPI2_Init();
   MX_FDCAN2_Init();
-  MX_USART2_UART_Init();
-  MX_USART10_UART_Init();
   /* USER CODE BEGIN 2 */
   if (!bsp_can_init(&hfdcan1)) Error_Handler();     /* 过滤器 + 启动 + 接收中断，在 BSP/Src/bsp_can.c */
-  if (!bsp_can_init(&hfdcan2)) Error_Handler();     /* 第二路 CAN（FDCAN2，PB12/PB13，CubeMX 已配好） */
+  if (!bsp_can_init(&hfdcan2)) Error_Handler();
   HAL_TIM_PWM_Start(&htim12, TIM_CHANNEL_2);
+
+
 
 
 
