@@ -4,6 +4,7 @@
 //
 
 #include "bsp_led.h"
+#include "bsp_config.h"               /* LED_BRIGHTNESS、SPI6_TX_SIZE */
 #include "bsp_dma.h"                  /* spi6_tx_buf[SPI6_TX_SIZE]、SPI6_TX_SIZE */
 #include "spi.h"                      /* hspi6 */
 #include <string.h>                   /* memset */
@@ -43,8 +44,9 @@ void bsp_led_show(void)
 
 void bsp_led_set(uint8_t r, uint8_t g, uint8_t b)
 {
-    spi6_color[0] = r;
-    spi6_color[1] = g;
-    spi6_color[2] = b;
+    /* 亮度系数在 bsp_config.h：LED_BRIGHTNESS（0.0 ~ 1.0） */
+    spi6_color[0] = (uint8_t)(r * LED_BRIGHTNESS);
+    spi6_color[1] = (uint8_t)(g * LED_BRIGHTNESS);
+    spi6_color[2] = (uint8_t)(b * LED_BRIGHTNESS);
     bsp_led_show();
 }

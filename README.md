@@ -115,6 +115,7 @@ openocd -f stlink.cfg -c "program build/Debug/asdfghjk.elf verify reset exit"
 | `CAN_FILTER_MASK` | `0x000` | 掩码：`0x000` = 全收 |
 | `SWITCHMODE()` | PA15 上拉输入 | 板载用户按键（按下一般 = 0）；用来切换速度环 / 位置环，见 5.6 |
 | `SPI6_TX_SIZE` | `9` | WS2812 一帧字节数（`spi6_tx_buf` 大小）|
+| `LED_BRIGHTNESS` | `0.3f` | LED 亮度系数（0.0~1.0），`bsp_led_set()` 里乘在每个 RGB 通道上 |
 | `BUZZER_BEEP_DUTY` | `500` | OK 回复的蜂鸣器提示音占空比（0~999，对应 TIM12 ARR）|
 | `BUZZER_BEEP_MS` | `200` | OK 回复的蜂鸣器提示音时长（毫秒）|
 | `RC_STICK_DEADZONE` | `0.05f` | 摇杆中位死区（`rc_stick()` 里处理）|
@@ -173,8 +174,9 @@ xQueueSend(usart_tx_t_queue, &msg, 0);
   - `EUL:<roll>,<pitch>,<yaw>\n` —— 姿态角（FireWater **3 通道**）
   - `M1:<角度>,<转速>,<电流>,<温度>\n` —— 1 号电机反馈（FireWater **4 通道**）
   - `rc <ch0>,<ch1>,<ch2>,<ch3> s1=<s1> s2=<s2> on=<0/1>\n` —— 遥控器一行（文本，20ms）
-  - `ST:<target>,<cmd>,<motor_online>,<rc_online>,<s1>\n` —— **6.5 状态一行**：
-    目标速度 / 控制输出 / 电机在线 / 遥控在线 / 使能拨杆（文本，20ms；由 `v_taskcan_tx` 里 `app_status_send()` 发）
+  - `targt=<目标速度>,spd=<实际速度>,cmd=<控制输出>,在线=<电机在线>,遥控=<遥控在线>,si=<s1>\n`
+    —— **6.5 状态一行**（文本，2000ms 一帧；由 `v_taskcan_tx` 里 `app_status_send()` 发。
+    含中文，串口助手编码选 GBK 或 UTF-8 与工程文件一致）
   - IMU 初始化失败会打 `imu init err=... st=... acc=... gyro=...`
 - ⚠️ 同一条串口同时有 3 通道 / 4 通道 FireWater 帧和文本行，VOFA 的 FireWater 引擎会错位/乱码；
   调试建议用串口助手的文本模式，看波形时先只留一种帧。
@@ -312,13 +314,14 @@ default           → OK default
 ### 5.10 LED / 蜂鸣器（4.1）
 
 ```c
-bsp_led_set(r, g, b);        /* WS2812（SPI6）：编码 + DMA 发 9 字节 */
+bsp_led_set(r, g, b);        /* WS2812（SPI6）：乘 LED_BRIGHTNESS 后编码 + DMA 发 9 字节 */
 bsp_led_show();              /* 按当前 spi6_color 发 */
 bsp_buzzer_set_duty(duty);   /* 蜂鸣器占空比 0~999（TIM12 CH2，≈4kHz）*/
 bsp_buzzer_beep(duty, ms);   /* 响 ms 后自动关 */
 ```
 
 - LED 驱动从旧工程 `245rmb` 的 `ws2812.c` **反汇编恢复**（GRB，0→100 / 1→110，9 字节）。
+  亮度系数是 `bsp_config.h` 里的 **`LED_BRIGHTNESS`（0.0~1.0）**，`bsp_led_set()` 里乘到 R/G/B 上。
   `v_taskspi6` 里 `bsp_led_set(0xFF,0xFF,0xFF)` 目前被注释（还没验证点亮）。
 - **灯语（状态语义）还没设计**，目前只有 `OK` 回复的蜂鸣器提示音。
 
@@ -353,7 +356,7 @@ int bsp_w25q64_erase(addr, len);            /* 按扇区循环 */
   - **LED 灯语未设计**（LED 目前也没点亮：`bsp_led_set` 被注释，反汇编还原的驱动还没在硬件上验证）
 - **6.3 位置闭环**：已实现（按键松开走角度环），已测试
 - **6.4 姿态**：解算 + 1kHz 定时已有，**实测频率数据与转动验证记录没写**
-- **4.1**：`bsp_led` / `bsp_buzzer` 封装有了，但**亮度控制没做**，灯语没做
+- **4.1**：`bsp_led` / `bsp_buzzer` 封装有了；**亮度系数 `LED_BRIGHTNESS` 已有**；灯语没做
 - **6.2 遥控器**：断联 → `SHUZI=0` 已接；`s1` 已用作使能开关；`s2` 未使用
 - 达妙（DM）电机未支持（只有 DJI 电机）
 - 陀螺零偏只做上电校准（无温度补偿）（不敢开，需要的话直接放散热口吹吹吧）

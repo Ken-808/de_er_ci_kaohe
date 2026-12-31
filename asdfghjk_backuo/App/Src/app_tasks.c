@@ -166,20 +166,20 @@ static  void vtaskusart1_rx_task(void *argument)
     }
   }
   /////////////////////////////////////////////////////////////////////////////////
-  /* 6.5 状态输出（“超级发送”）：目标速度 / 控制输出 / 设备在线
-     在 v_taskcan_tx 里每 1ms 调一次，内部节流成 20ms 一帧 */
+  /* （“超级发送”）：目标速度 / 控制输出 / 设备在线*/
   static void app_status_send(int target, int16_t cmd)
   {
     static uint32_t last_ms = 0;
     usart_tx_t msg;
     uint32_t now = HAL_GetTick();
 
-    if ((now - last_ms) < 20U) return;    /* 20ms 一帧 */
+    if ((now - last_ms) < 2000U) return;    /* 2000ms 一帧 */
     last_ms = now;
 
     msg.len = snprintf((char *)msg.data, UART1_TX_SIZE,
-                       "ST:%d,%d,%d,%d,%d\n",
+                       "targt=%d,spd=%d,cmd=%d,在线=%d,遥控=%d,si=%d\n",
                        target,                  /* 目标速度 */
+                       (int)motor1.speed,       /* 实际速度 */
                        (int)cmd,                /* 控制输出 */
                        (int)motor1.online,      /* 电机在线 */
                        (int)rc.online,          /* 遥控器在线 */
@@ -309,15 +309,15 @@ static  void vtaskusart1_rx_task(void *argument)
             bsp_uart_tx_ready() &&
             (xTaskGetTickCount() - last_reset) >= pdMS_TO_TICKS(20)&&asdfghjk==1)
         {
-        // AGL_flag = 0;          /* 0 = 可以发（真） */
-         //ACC_flag = 0;
-        // m1_flag = 0;
-         // rc_flag = 0;
+         AGL_flag = 0;          /* 0 = 可以发（真） */
+         ACC_flag = 0;
+         m1_flag = 0;
+         rc_flag = 0;
           last_reset = xTaskGetTickCount();
         }
         osDelay(1);          /* 队列空 或 上一次 DMA 还没发完 → 让出 CPU 1ms */
       } else HAL_GPIO_TogglePin(GPIOA, GPIO_PIN_0);
- 
+
 
       osDelay(1);
     }
