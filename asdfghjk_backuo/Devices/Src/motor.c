@@ -37,19 +37,33 @@ __weak void motor_resolve(motor_model_t model, uint8_t id,
     }
 }
 
+/* 弱函数：反馈帧解析（默认实现 = DJI 格式）
+   想换型号就在自己文件里写一个同名函数（不加 __weak）覆盖它：
+   把 data 填进 m->angle / speed / current / temp，解析成功返回 true */
+__weak bool motor_parse_feedback(motor_model_t model, const uint8_t *data, uint8_t len, motor_t *m)
+{
+    (void)model;
+
+    if (len < 8) return false;
+
+    m->angle      = (uint16_t)((data[0] << 8) | data[1]);
+    m->speed      = (int16_t)((data[2] << 8) | data[3]);
+    m->current    = (int16_t)((data[4] << 8) | data[5]);
+    m->temp       = data[6];
+    return true;
+}
+
 /* 收到该电机的反馈帧时被调用（★ 中断上下文，只搬数据） */
 static void motor_on_feedback(void *ctx, uint32_t id,
                               const uint8_t *data, uint8_t len)
 {
     motor_t *m = (motor_t *)ctx;
-    if (len < 8) return;
 
-    m->angle      = (uint16_t)((data[0] << 8) | data[1]);
-    m->speed      = (int16_t)((data[2] << 8) | data[3]);
-    m->current    = (int16_t)((data[4] << 8) | data[5]);//记得问什么来着
-    m->temp       = data[6];
-    m->last_rx_ms = HAL_GetTick();
-    m->online     = true;
+    if (motor_parse_feedback(m->model, data, len, m))
+    {
+        m->last_rx_ms = HAL_GetTick();
+        m->online     = true;
+    }
 
     (void)id;
 }

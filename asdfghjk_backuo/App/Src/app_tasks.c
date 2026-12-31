@@ -221,7 +221,6 @@ static  void vtaskusart1_rx_task(void *argument)
       {
         /* 没使能：清掉残留的目标值 / PID 积分，防止一使能直接起飞 */
         SHUZI = 0;                /* 遥控器目标 */
-        shuzi = 0;                /* 串口目标（老格式） */
         cmd   = 0;
         speed_pid.leiji = 0.0f;
         angle_pid.leiji = 0.0f;

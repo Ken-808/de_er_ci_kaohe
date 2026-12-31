@@ -60,7 +60,6 @@ bool bsp_uart_tx_ready(void)
 uint8_t receive[48] = {0};
 volatile uint8_t which = 0;
 volatile uint8_t done = 0;
-int shuzi = 0;   //所有shuzi都可替换为SHUZI
 
 /* 接收完成回调（按串口注册，不再是全局 HAL_UART_RxCpltCallback）
    分帧：'!' 或换行（\n）都算一帧结束；\r 忽略（串口助手发的换行是 \r\n） */

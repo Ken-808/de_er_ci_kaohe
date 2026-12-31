@@ -15,7 +15,11 @@ void app_params_init(pid_t *speed_pid, pid_t *angle_pid, QueueHandle_t tx_queue)
 /* 上电：把 ENV 里存的参数读回运行时（easyflash_init 之后调） */
 void app_params_load(void);
 
-/* 处理一行串口命令（help/list/get/set/del/default） */
+/* 串口回复一行（printf 风格；进发送队列；回复以 "OK" 开头会触发蜂鸣器提示音） */
+void app_params_reply(const char *fmt, ...);
+
+/* 处理一行串口命令（help/list/get/set/del/default）。
+   默认实现在 app_params.c，是弱函数：想换命令协议，自己写同名函数（不加 __weak）即可覆盖 */
 void app_cmd_handle(char *line);
 
 #endif // APP_PARAMS_H

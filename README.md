@@ -161,7 +161,7 @@ openocd -f stlink.cfg -c "program build/Debug/asdfghjk.elf verify reset exit"
 
 - **接收**（中断，逐字节）：缓冲区 `receive[48]`，以 **`!` 或换行 `\n`** 结束（`\r` 忽略，空行不算）。
 - 收到一行后由 `usart1_rx` 任务调 `app_cmd_handle((char *)receive)` 处理（命令见 5.9）。
-  - 不认识的命令兼容老格式：`xx<数字>!`（例如 `ab300!`）→ `shuzi = atoi(receive+2)`。
+  - 不认识的命令直接忽略。（命令处理 `app_cmd_handle()` 是弱函数，换协议见 5.9）
 - **发送**：上层把字符串塞进队列，由 `v_usart1_tx_task` 用 DMA 发出：
 
 ```c
@@ -195,7 +195,7 @@ rc.online;     /* 100ms 没帧 → false */
 - 摇杆 → 目标转速：`SHUZI = rc_stick(rc.ch[3]) * RC_STICK_MAX_RPM`（`rc.ch[3]` = 左摇杆竖直）
 - **遥杆断联 → `SHUZI = 0`**（目标归零）
 - **拨杆使能**：`s1` 拨到下（2）才使能电机；其他档位时 `v_taskcan_rx` 的 `SHUZI` 置 0，
-  `v_taskcan_tx` 不进控制环并把 `SHUZI` / `shuzi` / PID 积分清零（`cmd = 0`），防止一使能直接起飞。
+  `v_taskcan_tx` 不进控制环并把 `SHUZI` / PID 积分清零（`cmd = 0`），防止一使能直接起飞。
   `s2` 目前只打印。
 
 ### 5.3 CAN & 电机（GM6020）
@@ -219,7 +219,9 @@ motor_send_current(&motor1, cmd);                        /* 按 motor1 自己的
   （仓库里 `MOTOR1_ID = 1`，即 0x1FE/0x205；本地开发时用 ID7 也只是改这个宏。）
 - **换协议 / 型号**：在 `motor_model_t` 里加一项，然后**自己写一个同名 `motor_resolve()`（不加 `__weak`）**，
   它就会覆盖 `motor.c` 里的默认实现（默认实现见 `Devices/Src/motor.c`，是 `__weak` 的）。
-  另外反馈帧解析在 `motor_on_feedback()`、发帧在 `dji_send_current()`。
+- **反馈帧解析**也是弱函数：`motor_parse_feedback(model, data, len, &motor)`（默认 = DJI 格式：大端 角度/转速/电流/温度）。
+  换型号就自己写同名函数（不加 `__weak`）覆盖它；时间戳/online 由 `motor_on_feedback()` 统一填。
+- 发帧底层在 `dji_send_current()`（弱函数以外）；单电机发送用 `motor_send_current(&motor1, cmd)`。
 - 电机反馈 / 控制 ID 参考：GM6020 反馈 `0x205~0x20B`，当前模式 `0x1FE`/`0x2FE`（电压模式 `0x1FF`/`0x2FF`）；
   M3508/M2006 反馈 `0x201~0x208`，控制 `0x200/0x1FF`。
 - 电机 100ms 无反馈 → `online=false` → 任务里 `cmd=0`（每 1ms 持续发 0 电流）。
@@ -307,9 +309,13 @@ del kd            → OK del kd
 default           → OK default
 ```
 
-**提示音**：`app_reply()` 里判断回复以 `OK` 开头 → `bsp_buzzer_beep(BUZZER_BEEP_DUTY, BUZZER_BEEP_MS)`（占空比/时长在 `bsp_config.h`）。
+**提示音**：`app_params_reply()` 里判断回复以 `OK` 开头 → `bsp_buzzer_beep(BUZZER_BEEP_DUTY, BUZZER_BEEP_MS)`（占空比/时长在 `bsp_config.h`）。
 
 **上电加载**：`v_taskspi2` 里 `easyflash_init()` 后调 `app_params_load()`，把 ENV 里存的值读进 `speed_pid/angle_pid`。
+
+**换命令协议**：`app_cmd_handle()` 是弱函数，自己写一个同名函数（不加 `__weak`）就能整锅换掉命令集；
+回复用公开的 `app_params_reply(fmt, ...)`（printf 风格，进发送队列，“OK”开头会响提示音）。
+`bsp_uart` 只负责“收一行（`receive`/`done`）/ 发队列”，**不再带任何协议内容**（老的 `shuzi` 兜底已删）。
 
 ### 5.10 LED / 蜂鸣器（4.1）
 

@@ -39,6 +39,11 @@ typedef struct
 void motor_resolve(motor_model_t model, uint8_t id,
                    uint32_t *ctrl_id, uint32_t *fb_id, uint8_t *slot);
 
+/* 弱函数：反馈帧解析（把帧数据填进 m->angle/speed/current/temp）。
+   默认实现（DJI 格式）在 motor.c；换型号写同名函数（不加 __weak）覆盖它。
+   返回 true = 解析成功（时间戳和 online 由 motor_on_feedback 统一填） */
+bool motor_parse_feedback(motor_model_t model, const uint8_t *data, uint8_t len, motor_t *m);
+
 /**
  * @brief 初始化一个电机对象并注册 CAN 接收路由
  * @param id     电机 ID（GM6020：1~7）

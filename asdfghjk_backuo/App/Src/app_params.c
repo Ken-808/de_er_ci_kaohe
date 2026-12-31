@@ -9,7 +9,7 @@
 #include "app_params.h"
 #include "easyflash.h"
 #include "bsp_config.h"      /* BUZZER_BEEP_DUTY / BUZZER_BEEP_MS */
-#include "bsp_uart.h"        /* shuzi（兼容老格式） */
+#include "bsp_uart.h"        /* usart_tx_t / UART1_TX_SIZE */
 #include "bsp_buzzer.h"      /* 蜂鸣器（OK 提示音） */
 
 #include <stdio.h>
@@ -62,8 +62,9 @@ static const param_item_t *param_find(const char *name)
     return NULL;
 }
 
-/* 往发送队列塞一行回复（和别的打印走同一条路） */
-static void app_reply(const char *fmt, ...)
+/* 往发送队列塞一行回复（和别的打印走同一条路）；
+   OK 开头的回复会蜂鸣器响一声 */
+void app_params_reply(const char *fmt, ...)
 {
     usart_tx_t msg;
     va_list ap;
@@ -111,8 +112,9 @@ void app_params_load(void)
      del <key>               删掉 ENV 里的 key（运行时值不变）
      default                 恢复默认 ENV（清空后重建）
    返回 “OK...” 时蜂鸣器会响一声（0.2s）做提示音；
-   兼容老格式 “xx<数字>!”：不认识的命令 → shuzi = atoi(line+2) */
-void app_cmd_handle(char *line)
+   不认识的命令直接忽略。
+   本函数是弱函数：想换命令协议，自己写一个同名 app_cmd_handle() 覆盖即可（可用 app_params_reply 回复） */
+__weak void app_cmd_handle(char *line)
 {
     char key[24], val[24];
 
@@ -120,53 +122,53 @@ void app_cmd_handle(char *line)
 
     if (strcmp(line, "help") == 0)
     {
-        app_reply("help|list|get <k>|set <k> <v>|del <k>|default\n");
+        app_params_reply("help|list|get <k>|set <k> <v>|del <k>|default\n");
     }
     else if (strcmp(line, "list") == 0)
     {
         for (uint32_t i = 0; i < PARAM_CNT; i++)
         {
             char *v = ef_get_env(param_table[i].name);
-            app_reply("%s=%s\n", param_table[i].name, v ? v : "-");
+            app_params_reply("%s=%s\n", param_table[i].name, v ? v : "-");
         }
     }
     else if (strncmp(line, "get ", 4) == 0 && sscanf(line + 4, "%23s", key) == 1)
     {
-        if (param_find(key) == NULL) { app_reply("ERR no key %s\n", key); return; }
+        if (param_find(key) == NULL) { app_params_reply("ERR no key %s\n", key); return; }
         char *v = ef_get_env(key);
-        app_reply("%s=%s\n", key, v ? v : "-");
+        app_params_reply("%s=%s\n", key, v ? v : "-");
     }
     else if (strncmp(line, "set ", 4) == 0 && sscanf(line + 4, "%23s %23s", key, val) == 2)
     {
         const param_item_t *p = param_find(key);
-        if (p == NULL || p->value == NULL) { app_reply("ERR no key %s\n", key); return; }
+        if (p == NULL || p->value == NULL) { app_params_reply("ERR no key %s\n", key); return; }
 
         EfErrCode r = ef_set_env(key, val);        /* NG 模式下 set 就是立即写 Flash */
         if (r == EF_NO_ERR)
         {
             *p->value = (float)atof(val);          /* 立即生效 */
-            app_reply("OK %s=%s\n", key, val);
+            app_params_reply("OK %s=%s\n", key, val);
         }
         else
         {
-            app_reply("ERR set %s ret=%d\n", key, (int)r);
+            app_params_reply("ERR set %s ret=%d\n", key, (int)r);
         }
     }
     else if (strncmp(line, "del ", 4) == 0 && sscanf(line + 4, "%23s", key) == 1)
     {
         EfErrCode r = ef_del_env(key);
-        if (r == EF_NO_ERR) app_reply("OK del %s\n", key);
-        else app_reply("ERR del %s ret=%d\n", key, (int)r);
+        if (r == EF_NO_ERR) app_params_reply("OK del %s\n", key);
+        else app_params_reply("ERR del %s ret=%d\n", key, (int)r);
     }
     else if (strcmp(line, "default") == 0)
     {
         ef_env_set_default();        /* 清空 ENV 区并写回默认 ENV */
         ef_load_env();               /* 重新扫描，让内存里的 ENV 缓存跟上 */
         app_params_load();           /* 重新应用到运行时 */
-        app_reply("OK default\n");
+        app_params_reply("OK default\n");
     }
     else
     {
-        shuzi = atoi((char *)&line[2]);   //所有shuzi都可替换为SHUZI
+        /* 不认识的命令：忽略（想加命令就覆盖 app_cmd_handle） */
     }
 }
