@@ -64,8 +64,8 @@ static void v_usart1_tx_task(void *argument);
 
 void app_rtos_init(void)
 {
-  if (!motor_init(&motor1, &hfdcan1, MOTOR1_ID, MOTOR1_MODEL)) { for (;;) { } }   /* 1 号电机：型号/ID 见 bsp_config.h */
-  if (!motor_init(&motor2, &hfdcan1, MOTOR2_ID, MOTOR2_MODEL)) { for (;;) { } }   /* 2 号电机：型号/ID 见 bsp_config.h */
+  if (!motor_init(&motor1, &hfdcan1, MOTOR1_ID, MOTOR1_MODEL)) { for (;;) { } }   /* 1 号电机：CAN1，型号/ID 见 bsp_config.h */
+  if (!motor_init(&motor2, &hfdcan2, MOTOR2_ID, MOTOR2_MODEL)) { for (;;) { } }   /* 2 号电机：CAN2（想放回 CAN1 就改回 &hfdcan1） */
 
   /* 速度环 PID 参数（目标/反馈都是 rpm，输出是电流指令 ±16384） */
   speed_pid.Kp         = 5.0f;

@@ -200,8 +200,11 @@ rc.online;     /* 100ms 没帧 → false */
 
 ### 5.3 CAN & 电机（GM6020）
 
-- FDCAN1，经典帧，1Mbps。
-- `bsp_can_init(&hfdcan1)` 在 `main()` 的 USER CODE 2 里调一次（过滤 + 启动 + 开中断）。
+- **两路 CAN 都已启用**：FDCAN1（PA11/PA12）和 FDCAN2（PB12/PB13），经典帧，1Mbps。
+- `main()` 的 USER CODE 2 里对两路都调了 `bsp_can_init(&hfdcan1)` / `bsp_can_init(&hfdcan2)`（过滤 + 启动 + 开中断）。
+- 电机的 CAN 总线由 `motor_init(..., hfdcan, ...)` 的句柄决定：现在 motor1 在 CAN1、motor2 在 CAN2；
+  `bsp_can` 的路由表按 `(hfdcan, id)` 区分，两路互不干扰。再加一路 CAN 就是再加一个 `bsp_can_init(&hfdcanX)`。
+  FDCAN3 未配（在 CubeMX 里开即可）。
 - 电机对象：
 
 ```c

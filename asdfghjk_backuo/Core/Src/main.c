@@ -123,10 +123,26 @@ int main(void)
   MX_UART5_Init();
   MX_TIM12_Init();
   MX_OCTOSPI2_Init();
+  MX_FDCAN2_Init();
+  MX_USART2_UART_Init();
+  MX_USART10_UART_Init();
   /* USER CODE BEGIN 2 */
   if (!bsp_can_init(&hfdcan1)) Error_Handler();     /* 过滤器 + 启动 + 接收中断，在 BSP/Src/bsp_can.c */
-    HAL_TIM_PWM_Start(&htim12, TIM_CHANNEL_2);
-  bsp_uart_init(&huart1);    //可以加               /* 启动 USART1 中断接收（每收 1 字节续 1 次） */
+  if (!bsp_can_init(&hfdcan2)) Error_Handler();     /* 第二路 CAN（FDCAN2，PB12/PB13，CubeMX 已配好） */
+  HAL_TIM_PWM_Start(&htim12, TIM_CHANNEL_2);
+
+
+
+
+
+
+  bsp_uart_init(&huart1);    //可以加               /* 启动 USARTn 中断接收（每收 1 字节续 1 次） *///////但是其他口我线都插不进去
+
+
+
+
+
+  ////////////
   rc_init();                                /* 启动 UART5 DBUS 接收（18 字节一帧） */
   /* USER CODE END 2 */
 
