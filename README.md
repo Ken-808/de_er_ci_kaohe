@@ -397,3 +397,151 @@ int bsp_w25q64_erase(addr, len);            /* 按扇区循环 */
 | 本人旧工程 `245rmb` 的 `ws2812.c` | `bsp_led`（由旧 ELF 反汇编恢复） |
 | [DM-MC02 例程](https://gitee.com/kit-miao/dm-mc02) | CubeMX 外设配置参考 |
 | ST HAL / FreeRTOS | 官方库 |
+
+---
+
+## 八、进阶教程：再加一台电机（含复制 PID）
+
+> 目标：照着现有 motor1 / motor2 的写法，把第 3 台 GM6020 接进来（下面以“挂在 CAN1、ID = 2”为例）。
+> 现状：motor1 = CAN1 + ID7（0x20B）、motor2 = CAN2 + ID1（0x205），每台一套独立 PID，共用目标 `SHUZI`。
+
+### 步骤 1：硬件与 ID
+
+- 接哪一路 CAN：**CAN1 = PD0/PD1**、**CAN2 = PB5/PB6**（CAN3 = PD12/PD13，见步骤 2）
+- 电机 ID 拨码选一个**该总线上没被占用的 ID**（同一路 CAN 不能重号）
+  - 反馈 ID = `0x204 + ID`；控制帧/槽位由 `motor_resolve()` 算（ID1~4 → 0x1FE 槽 0~3；ID5~7 → 0x2FE 槽 0~2）
+- 24V 供电（走板载可控 XT30 的话要 PC13/PC14 拉高）、CAN_H/L 别接反、GND 共地、120Ω 终端
+
+### 步骤 2：只在“要新开一路 CAN”时才做（例：FDCAN3）
+
+CubeMX：
+
+- FDCAN3 → Mode `Normal`、1Mbps、Classic；引脚 RX=**PD12** / TX=**PD13**（板载 CAN3 座）
+- NVIC Settings 勾 **FDCAN3 IT0**
+- 参数：**Message RAM Offset = 512**（FDCAN1=0、FDCAN2=256，三路别重叠）；Tx FIFO Queue = 8；Std Filters = 1；Rx FIFO0 = 16
+- Generate 后确认 `main.c` 里有 `MX_FDCAN3_Init()`
+- 在 `main.c` 的 USER CODE 2 加一句：
+
+```c
+  if (!bsp_can_init(&hfdcan3)) Error_Handler();
+```
+
+> 新电机挂在**已有**的 CAN1 / CAN2 上 → 这一步跳过。
+
+### 步骤 3：`BSP/Inc/bsp_config.h` 加两个宏
+
+```c
+#define MOTOR3_MODEL            MOTOR_MODEL_GM6020
+#define MOTOR3_ID               2       /* GM6020 的 ID（1~7）→ 反馈 0x206、控制 0x1FE 第 2 槽 */
+```
+
+### 步骤 4：`App/Src/app_tasks.c` 加电机对象
+
+```c
+static motor_t motor3;                  /* 挨着 motor1/motor2 写 */
+```
+
+`app_rtos_init()` 里加（跟 motor1/motor2 的 `motor_init` 放一起）：
+
+```c
+  if (!motor_init(&motor3, &hfdcan1, MOTOR3_ID, MOTOR3_MODEL)) { for (;;) { } }   /* 例：挂 CAN1 */
+```
+
+> ⚠️ `motor_init` 内部会注册 `(hfdcan, 0x204+ID)` 路由；**同一路 CAN 上同 ID 会注册失败返回 false → 进 `for(;;)` 卡住**（怀疑卡死先查 ID 是否重复）。
+
+### 步骤 5：复制一份 PID（每台电机必须有**自己的** PID 对象）
+
+1) 声明（挨着 `speed_pid2 / angle_pid2`）：
+
+```c
+static pid_t speed_pid3, angle_pid3;
+```
+
+2) 初始化：在 `app_rtos_init()` 里 **motor1 的 PID 初值设好之后**（`angle_pid.* = ...` 那段之后）加：
+
+```c
+  speed_pid3 = speed_pid;      /* 结构体赋值 = 各自独立的一份（含积分/误差状态） */
+  angle_pid3 = angle_pid;
+```
+
+> 必须放在这里：此时 `speed_pid/angle_pid` 装的是代码默认值。
+> 之后 `v_taskspi2` 里的 `app_params_load()` 只会用 ENV 覆盖 motor1 的 PID，不会动 motor3 的（想让它也受串口调参 → 见步骤 8）。
+
+3) `v_taskcan_tx()` 里照 motor1/motor2 复制一份控制：
+
+```c
+      int16_t cmd3 = 0;
+      ...
+        if (motor3.online)
+        {
+          if (SWITCHMODE() == GPIO_PIN_RESET)
+          {
+            cmd3 = Calc_SpeedPID(&speed_pid3, (float)SHUZI, (float)motor3.speed, 0.001f);
+          }
+          else
+          {
+            float angle_deg3 = (float)motor3.angle * (360.0f / 8192.0f);
+            cmd3 = Calc_AnglePID(&angle_pid3, (float)SHUZI, angle_deg3,
+                                 (float)motor3.speed * 6.0f, 0.001f);
+          }
+        }
+      ...
+      else                                    /* 没使能 */
+      {
+        ...
+        cmd3 = 0;
+        speed_pid3.leiji = 0.0f;
+        angle_pid3.leiji = 0.0f;
+      }
+      ...
+      motor_send_current(&motor3, cmd3);      /* 发电流 */
+```
+
+### 步骤 6：反馈超时与 `M3:` 打印（`v_taskcan_rx`）
+
+1) 加一个标志：`static volatile uint8_t m3_flag = 0;`
+2) `v_taskcan_rx()` 的循环开头加超时检测：`motor_check_timeout(&motor3);`
+3) 照 M2 那一段复制：
+
+```c
+      if (motor3.online)
+      {
+        usart_tx_t msg;
+        if (m3_flag == 0)
+        {
+          msg.len = snprintf((char *)msg.data, UART1_TX_SIZE,
+                             "M3:%hu,%hd,%hd,%hu\n",
+                             motor3.angle, motor3.speed, motor3.current, motor3.temp);
+          if (xQueueSend(usart_tx_t_queue, &msg, 0) == pdPASS) m3_flag = 1;
+        }
+      }
+```
+
+4) `v_usart1_tx_task()` 里每 20ms 复位标志的地方加 `m3_flag = 0;`
+
+### 步骤 7：编译、烧录、验证
+
+- 上电看串口有没有 `M3:<角度>,<转速>,<电流>,<温度>` → 有 = 上线了
+- `s1` 拨到下（`si=2`）→ 推左摇杆 → 新电机跟着 `SHUZI` 转
+- 没有 `M3:` 就按 5.3 的思路查：ID 拨码 vs `MOTOR3_ID`、总线对不对、供电/线/终端
+
+### 步骤 8（可选）：让第 3 套 PID 也能被 7.5 串口参数管理
+
+现在 `app_params.c` 的 `param_table[]` 只注册了 **motor1** 那一套（`app_params_init(&speed_pid, &angle_pid, ...)`）。要给 motor3 也加：
+
+- `param_table[]` 里再加 6 个 key（如 `kp3/ki3/kd3/akp3/aki3/akd3`）
+- 改 `app_params_init()` 的签名（多接一组 `pid_t *`）或在 `app_params_load()` 里单独 `ef_get_env_blob` 读出来
+- `Middlewares/Third_Party/EasyFlash/port/ef_port.c` 的 `default_env_set` 里补上默认值
+- 注意顺序：`app_params_load()` 在 `v_taskspi2` 里、调度器启动后跑；新 PID 的初值要在它之前赋值好
+
+### ⚠️ 注意：同一控制帧一组的电机要“合帧发送”
+
+DJI 电流帧一帧 4 槽：ID1~4 共用 `0x1FE`（槽 0~3）、ID5~7 共用 `0x2FE`（槽 0~2）。
+
+`motor_send_current()` 每次只填**自己那一台**的槽，其它槽发 0。所以：
+
+- **两台属于同一组（都在 ID1~4 或都在 ID5~7）且挂在同一路 CAN**：分别调用会把对方槽位清零 → 要自己用
+  `dji_send_current(&hfdcan, ctrl_id, c0, c1, c2, c3)` 把几台拼进同一帧再发。
+- 不同组（如 ID7 + ID2 都在 CAN1）或分别在不同 CAN 上：互不影响，照上面做即可。
+
+（另：所有电机共用同一个目标 `SHUZI` 和 `SWITCHMODE()` 模式；要独立控制就得再分配遥控通道/上位机指令。）
