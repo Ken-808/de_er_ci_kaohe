@@ -173,6 +173,8 @@ xQueueSend(usart_tx_t_queue, &msg, 0);
   - `EUL:<roll>,<pitch>,<yaw>\n` —— 姿态角（FireWater **3 通道**）
   - `M1:<角度>,<转速>,<电流>,<温度>\n` —— 1 号电机反馈（FireWater **4 通道**）
   - `rc <ch0>,<ch1>,<ch2>,<ch3> s1=<s1> s2=<s2> on=<0/1>\n` —— 遥控器一行（文本，20ms）
+  - `ST:<target>,<cmd>,<motor_online>,<rc_online>,<s1>\n` —— **6.5 状态一行**：
+    目标速度 / 控制输出 / 电机在线 / 遥控在线 / 使能拨杆（文本，20ms；由 `v_taskcan_tx` 里 `app_status_send()` 发）
   - IMU 初始化失败会打 `imu init err=... st=... acc=... gyro=...`
 - ⚠️ 同一条串口同时有 3 通道 / 4 通道 FireWater 帧和文本行，VOFA 的 FireWater 引擎会错位/乱码；
   调试建议用串口助手的文本模式，看波形时先只留一种帧。
@@ -348,7 +350,6 @@ int bsp_w25q64_erase(addr, len);            /* 按扇区循环 */
 ## 六、未完成 / 已知问题
 
 - **6.5 综合应用**：
-  - 串口没有输出“目标速度 / 控制输出 cmd / 设备在线”等关键状态
   - **LED 灯语未设计**（LED 目前也没点亮：`bsp_led_set` 被注释，反汇编还原的驱动还没在硬件上验证）
 - **6.3 位置闭环**：已实现（按键松开走角度环），已测试
 - **6.4 姿态**：解算 + 1kHz 定时已有，**实测频率数据与转动验证记录没写**

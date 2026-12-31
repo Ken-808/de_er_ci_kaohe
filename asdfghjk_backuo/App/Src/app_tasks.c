@@ -166,6 +166,28 @@ static  void vtaskusart1_rx_task(void *argument)
     }
   }
   /////////////////////////////////////////////////////////////////////////////////
+  /* 6.5 状态输出（“超级发送”）：目标速度 / 控制输出 / 设备在线
+     在 v_taskcan_tx 里每 1ms 调一次，内部节流成 20ms 一帧 */
+  static void app_status_send(int target, int16_t cmd)
+  {
+    static uint32_t last_ms = 0;
+    usart_tx_t msg;
+    uint32_t now = HAL_GetTick();
+
+    if ((now - last_ms) < 20U) return;    /* 20ms 一帧 */
+    last_ms = now;
+
+    msg.len = snprintf((char *)msg.data, UART1_TX_SIZE,
+                       "ST:%d,%d,%d,%d,%d\n",
+                       target,                  /* 目标速度 */
+                       (int)cmd,                /* 控制输出 */
+                       (int)motor1.online,      /* 电机在线 */
+                       (int)rc.online,          /* 遥控器在线 */
+                       (int)rc.s1);             /* 使能拨杆档位 */
+    (void)xQueueSend(usart_tx_t_queue, &msg, 0);
+  }
+
+  /////////////////////////////////////////////////////////////////////////////////
   static  void v_taskcan_tx(void *argument)
   {
     (void)argument;
@@ -206,6 +228,8 @@ static  void vtaskusart1_rx_task(void *argument)
       }
 
       motor_send_current(&motor1, cmd);   /* 用 motor1 自己的 ctrl_id / slot 发电流 */
+
+      app_status_send(SHUZI, cmd);        /* 6.5 状态输出（20ms 一帧） */
 
       osDelay(1);
     }
